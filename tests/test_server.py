@@ -885,6 +885,30 @@ def test_job_glossary_approve_calls_add_terms_with_full_dicts(flask_client):
     assert approved_dicts == [{"canonical": "Jira", "aliases": ["Yira"], "context": "tracker", "type": "product"}]
 
 
+@pytest.mark.parametrize("exc,status", [
+    ("format", 409),
+    (OSError("locked"), 500),
+])
+def test_job_glossary_write_failure_keeps_suggestions(flask_client, exc, status):
+    """#89: if Glossary.md can't be written, the suggestions stay on the job
+    so the user can fix the cause and approve again."""
+    from app import queue as q
+    from app.glossary import GlossaryFormatError
+    if exc == "format":
+        exc = GlossaryFormatError("Glossary.md's table must start with the columns ...")
+    job_id = _job_with_suggestions()
+    with patch("app.glossary.add_terms", side_effect=exc):
+        r = flask_client.post(
+            f"/jobs/{job_id}/glossary",
+            data=json.dumps({"approve": ["Jira"]}),
+            content_type="application/json",
+        )
+    assert r.status_code == status
+    assert r.get_json()["ok"] is False
+    assert r.get_json()["error"]
+    assert q.get_job(job_id)["glossary_terms"]
+
+
 def test_job_glossary_approve_is_case_insensitive(flask_client):
     job_id = _job_with_suggestions()
     with patch("app.glossary.add_terms", return_value=["Jira"]) as mock_add:

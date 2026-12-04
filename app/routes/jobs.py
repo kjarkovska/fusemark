@@ -1,6 +1,7 @@
 """Job import (transcript/audio) and job list CRUD/actions."""
 
 import json
+import logging
 import os
 
 from flask import Blueprint, jsonify, request
@@ -8,6 +9,8 @@ from flask import Blueprint, jsonify, request
 from app import config as cfg
 from app import queue as q
 from app import server
+
+logger = logging.getLogger(__name__)
 
 bp = Blueprint("jobs", __name__)
 
@@ -189,8 +192,16 @@ def route_job_glossary(job_id):
 
     added = []
     if to_add:
-        from app.glossary import add_terms
-        added = add_terms(to_add)
+        from app.glossary import GlossaryFormatError, add_terms
+        # On failure the suggestions are kept, so the user can fix the
+        # cause (e.g. the table header in Glossary.md) and approve again.
+        try:
+            added = add_terms(to_add)
+        except GlossaryFormatError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 409
+        except OSError as exc:
+            logger.error("Could not write glossary for job %s: %s", job_id, exc)
+            return jsonify({"ok": False, "error": "Could not write Glossary.md — is it open or read-only?"}), 500
 
     q.update_job(job_id, glossary_terms=None)
     return jsonify({"ok": True, "added": added})

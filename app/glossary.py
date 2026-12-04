@@ -8,7 +8,10 @@ Public API (all backward-compatible):
   - glossary_path()       — resolve the current glossary file path
   - load()                — return {"terms": [...]} from the Markdown table
   - build_whisper_prompt() — canonical terms + aliases as a Whisper hint string
-  - add_terms(new_terms)  — append new terms, deduplicate by canonical name/alias
+  - build_whisper_hotwords() — canonical terms only, for every-window hotwords
+  - add_terms(new_terms)  — append new terms, deduplicate by canonical name/alias;
+                            only the table's rows are added to — the rest of the
+                            file (notes, frontmatter, extra columns) is kept
   - migrate_if_needed()   — one-time migration from legacy glossary.json
   - open_glossary()       — open Glossary.md in the notes app (Obsidian URI or default handler)
 """
@@ -90,14 +93,39 @@ def _split_row(line: str) -> list:
     return [_unescape_cell(c.strip()) for c in cells]
 
 
+class GlossaryFormatError(ValueError):
+    """Glossary.md has a table FuseMark can't safely write to."""
+
+
+EXPECTED_COLUMNS = ("term", "aliases", "context", "type")
+
+
+def _find_table(lines):
+    """Return (start, end) of the first pipe-table block, or None.
+
+    The block is the first run of consecutive lines starting with "|";
+    end is exclusive. Only this block is FuseMark's — anything before or
+    after it (frontmatter, notes, other sections) belongs to the user.
+    """
+    start = None
+    for i, line in enumerate(lines):
+        is_row = line.strip().startswith("|")
+        if start is None and is_row:
+            start = i
+        elif start is not None and not is_row:
+            return start, i
+    return (start, len(lines)) if start is not None else None
+
+
 def _parse_table(lines):
-    """Parse a Markdown pipe table into a list of term dicts."""
+    """Parse the glossary pipe table (the first table in lines) into term dicts."""
+    block = _find_table(lines)
+    if block is None:
+        return []
     terms = []
     header_seen = False
-    for line in lines:
+    for line in lines[block[0]:block[1]]:
         line = line.strip()
-        if not line.startswith("|"):
-            continue
         cells = _split_row(line)
         if not header_seen:
             header_seen = True
@@ -118,21 +146,27 @@ def _parse_table(lines):
     return terms
 
 
-def _terms_to_table_lines(terms):
-    """Serialise a list of term dicts to Markdown table lines."""
-    lines = [
-        "# FuseMark Glossary",
-        "",
-        "| Term | Aliases | Context | Type |",
-        "|------|---------|---------|------|",
+_TABLE_HEADER = [
+    "| Term | Aliases | Context | Type |",
+    "|------|---------|---------|------|",
+]
+
+
+def _term_to_row(t, n_columns=4) -> str:
+    """One term as a table row, padded with empty cells for any extra
+    columns the user added to the table."""
+    aliases_str = ", ".join(_escape_cell(a) for a in t.get("aliases", []))
+    cells = [
+        _escape_cell(t["canonical"]), aliases_str,
+        _escape_cell(t.get("context", "")), _escape_cell(t.get("type", "")),
     ]
-    for t in terms:
-        aliases_str = ", ".join(_escape_cell(a) for a in t.get("aliases", []))
-        lines.append(
-            f"| {_escape_cell(t['canonical'])} | {aliases_str} | "
-            f"{_escape_cell(t.get('context', ''))} | {_escape_cell(t.get('type', ''))} |"
-        )
-    return lines
+    cells += [""] * max(0, n_columns - len(cells))
+    return "| " + " | ".join(cells) + " |"
+
+
+def _terms_to_table_lines(terms):
+    """Serialise a list of term dicts to a fresh Glossary.md (heading + table)."""
+    return ["# FuseMark Glossary", ""] + _TABLE_HEADER + [_term_to_row(t) for t in terms]
 
 
 # ------------------------------------------------------------------
@@ -149,12 +183,64 @@ def load(vault_path=None):
     return {"terms": _parse_table(lines)}
 
 
-def _save(terms, vault_path=None):
-    path = glossary_path(vault_path)
+def _atomic_write(path, text):
+    """Write via a temp file + os.replace(), so a crash or a full disk can
+    never leave a half-written Glossary.md in the user's vault."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    lines = _terms_to_table_lines(terms)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _append_terms(new_terms, vault_path=None):
+    """Append rows for new_terms to Glossary.md without touching anything else.
+
+    Existing rows, extra columns, and everything outside the table
+    (frontmatter, notes, other sections) are kept byte-for-byte (#89). A
+    missing file is created; a file without a table gets one appended.
+    Raises GlossaryFormatError if the table's first four columns aren't
+    Term | Aliases | Context | Type — writing rows into a table we don't
+    understand would put values under the wrong headings.
+    """
+    path = glossary_path(vault_path)
+    if not os.path.exists(path):
+        _atomic_write(path, "\n".join(_terms_to_table_lines(new_terms)) + "\n")
+        return
+
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    block = _find_table(lines)
+
+    if block is None:
+        prefix = "" if not text or text.endswith(("\n", "\r")) else eol
+        sep = "" if not text else eol
+        rows = _TABLE_HEADER + [_term_to_row(t) for t in new_terms]
+        _atomic_write(path, text + prefix + sep + eol.join(rows) + eol)
+        return
+
+    start, end = block
+    header = [c.strip().lower() for c in _split_row(lines[start])]
+    if tuple(header[:4]) != EXPECTED_COLUMNS:
+        raise GlossaryFormatError(
+            "Glossary.md's table must start with the columns "
+            "Term | Aliases | Context | Type — fix the table header and try again."
+        )
+    n_columns = len(header)
+    if not lines[end - 1].endswith(("\n", "\r")):
+        lines[end - 1] += eol
+    new_rows = [_term_to_row(t, n_columns) + eol for t in new_terms]
+    lines[end:end] = new_rows
+    _atomic_write(path, "".join(lines))
 
 
 def build_whisper_prompt():
@@ -175,6 +261,23 @@ def build_whisper_prompt():
         parts.append(term["canonical"])
         parts.extend(term.get("aliases", []))
     return ", ".join(parts)
+
+
+def build_whisper_hotwords():
+    """
+    Canonical glossary terms only, for faster-whisper's ``hotwords=``.
+
+    Unlike initial_prompt (which only seeds the first ~30 s window),
+    hotwords are prepended to every window's prompt, so the correct
+    spellings keep steering recognition for the whole meeting (#90).
+    Aliases are left out on purpose: they're the misrecognitions, and
+    repeating them in every window would nudge Whisper toward them — the
+    LLM step already maps aliases back to the canonical form.
+
+    Example output: "Jira, PR"
+    """
+    terms = load().get("terms", [])
+    return ", ".join(t["canonical"] for t in terms if t.get("canonical"))
 
 
 def _normalize_term(raw) -> dict | None:
@@ -209,6 +312,9 @@ def add_terms(new_terms, vault_path=None):
     any term whose canonical form already exists — case-insensitively,
     checked against both existing canonicals and existing aliases, so a new
     term can't collide with a name the glossary already knows under.
+
+    Only appends rows; the rest of the file is left as the user wrote it.
+    Raises GlossaryFormatError if the table has an unexpected shape.
     """
     glossary = load(vault_path)
     existing_terms = glossary.get("terms", [])
@@ -217,18 +323,18 @@ def add_terms(new_terms, vault_path=None):
         existing_lower.add(t["canonical"].lower())
         existing_lower.update(a.lower() for a in t.get("aliases", []))
 
-    added = []
+    to_write = []
     for raw in new_terms:
         term = _normalize_term(raw)
         if term is None or term["canonical"].lower() in existing_lower:
             continue
-        existing_terms.append(term)
+        to_write.append(term)
         existing_lower.add(term["canonical"].lower())
         existing_lower.update(a.lower() for a in term["aliases"])
-        added.append(term["canonical"])
+    added = [t["canonical"] for t in to_write]
 
     if added:
-        _save(existing_terms, vault_path)
+        _append_terms(to_write, vault_path)
         logger.info("Added: %s", ", ".join(added))
     else:
         logger.debug("No new terms to add.")
@@ -249,7 +355,7 @@ def migrate_if_needed():
         import json
         with open(_LEGACY_JSON_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-        _save(data.get("terms", []))
+        add_terms(data.get("terms", []))
         os.remove(_LEGACY_JSON_PATH)
         logger.info("Migration complete. glossary.json deleted.")
     except Exception as exc:

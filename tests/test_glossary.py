@@ -87,6 +87,18 @@ def test_build_prompt_formats_terms(vault, patched_path):
     assert "pé er" in result
 
 
+def test_build_hotwords_is_canonical_only(vault, patched_path):
+    _write_glossary(vault, [
+        {"canonical": "Jira", "aliases": ["Yira", "Džira"], "context": "", "type": ""},
+        {"canonical": "PR", "aliases": ["pé er"], "context": "", "type": ""},
+    ])
+    assert gl.build_whisper_hotwords() == "Jira, PR"
+
+
+def test_build_hotwords_empty(patched_path):
+    assert gl.build_whisper_hotwords() == ""
+
+
 # ------------------------------------------------------------------
 # add_terms()
 # ------------------------------------------------------------------
@@ -375,3 +387,125 @@ def test_open_glossary_no_vault_does_not_call_startfile(tmp_path, monkeypatch):
     with __import__("unittest.mock", fromlist=["patch"]).patch("os.startfile") as mock_start:
         gl.open_glossary(vault_path="")
     mock_start.assert_not_called()
+
+
+# ------------------------------------------------------------------
+# add_terms() keeps the user's own content (#89)
+# ------------------------------------------------------------------
+
+_JIRA = {"canonical": "Jira", "aliases": ["Yira"], "context": "tracker", "type": "tool"}
+
+
+def _path(vault):
+    return os.path.join(vault, "FuseMark", "Glossary.md")
+
+
+def _write_raw(vault, text, newline="\n"):
+    with open(_path(vault), "w", encoding="utf-8", newline=newline) as f:
+        f.write(text)
+
+
+def _read_raw(vault):
+    with open(_path(vault), "r", encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def test_add_terms_keeps_frontmatter_notes_and_other_sections(vault):
+    original = (
+        "---\ntags: [glossary]\n---\n"
+        "# My glossary\n\nSome notes I wrote in Obsidian.\n\n"
+        "| Term | Aliases | Context | Type |\n"
+        "|------|---------|---------|------|\n"
+        "| Slack | | chat | tool |\n"
+        "\n## People\n\n- Alice — PM\n"
+    )
+    _write_raw(vault, original)
+
+    assert gl.add_terms([_JIRA], vault) == ["Jira"]
+
+    text = _read_raw(vault)
+    assert text == original.replace(
+        "| Slack | | chat | tool |\n",
+        "| Slack | | chat | tool |\n| Jira | Yira | tracker | tool |\n",
+    )
+    assert [t["canonical"] for t in gl.load(vault)["terms"]] == ["Slack", "Jira"]
+
+
+def test_add_terms_keeps_existing_rows_verbatim(vault):
+    original = (
+        "| Term | Aliases | Context | Type |\n"
+        "|:-----|:--------|:--------|:-----|\n"
+        "|Slack|Slak,  Slek|chat **bold**|tool|\n"
+    )
+    _write_raw(vault, original)
+    gl.add_terms([_JIRA], vault)
+    assert _read_raw(vault).startswith(original)
+
+
+def test_add_terms_preserves_extra_columns(vault):
+    _write_raw(vault,
+        "| Term | Aliases | Context | Type | Owner |\n"
+        "|---|---|---|---|---|\n"
+        "| Slack | | chat | tool | Alice |\n")
+    gl.add_terms([_JIRA], vault)
+    text = _read_raw(vault)
+    assert "| Slack | | chat | tool | Alice |\n" in text
+    assert "| Jira | Yira | tracker | tool |  |\n" in text
+
+
+def test_add_terms_refuses_unexpected_table_shape(vault):
+    original = "| Name | Meaning |\n|---|---|\n| Slack | chat |\n"
+    _write_raw(vault, original)
+    with pytest.raises(gl.GlossaryFormatError):
+        gl.add_terms([_JIRA], vault)
+    assert _read_raw(vault) == original
+
+
+def test_add_terms_appends_table_to_file_without_one(vault):
+    _write_raw(vault, "# Glossary\n\nJust notes so far.")
+    gl.add_terms([_JIRA], vault)
+    text = _read_raw(vault)
+    assert text.startswith("# Glossary\n\nJust notes so far.\n\n| Term | Aliases | Context | Type |\n")
+    assert [t["canonical"] for t in gl.load(vault)["terms"]] == ["Jira"]
+
+
+def test_add_terms_creates_missing_file(vault):
+    gl.add_terms([_JIRA], vault)
+    assert _read_raw(vault).startswith("# FuseMark Glossary\n\n| Term |")
+
+
+def test_add_terms_table_at_end_of_file_without_trailing_newline(vault):
+    _write_raw(vault, "| Term | Aliases | Context | Type |\n|---|---|---|---|\n| Slack | | chat | tool |")
+    gl.add_terms([_JIRA], vault)
+    assert _read_raw(vault).endswith("| Slack | | chat | tool |\n| Jira | Yira | tracker | tool |\n")
+
+
+def test_add_terms_keeps_crlf_line_endings(vault):
+    _write_raw(vault, "# G\r\n\r\n| Term | Aliases | Context | Type |\r\n|---|---|---|---|\r\n| Slack | | chat | tool |\r\n\r\nNotes\r\n", newline="")
+    gl.add_terms([_JIRA], vault)
+    text = _read_raw(vault)
+    assert "| Slack | | chat | tool |\r\n| Jira | Yira | tracker | tool |\r\n\r\nNotes\r\n" in text
+    assert "\n" not in text.replace("\r\n", "")
+
+
+def test_load_ignores_later_tables(vault):
+    _write_raw(vault,
+        "| Term | Aliases | Context | Type |\n|---|---|---|---|\n| Slack | | chat | tool |\n"
+        "\n## Other\n\n| Who | Role |\n|---|---|\n| Alice | PM |\n")
+    assert [t["canonical"] for t in gl.load(vault)["terms"]] == ["Slack"]
+
+
+def test_add_terms_write_is_atomic(vault, monkeypatch):
+    """If the write fails part-way, the original file is untouched and no
+    temp file is left in the vault."""
+    original = "| Term | Aliases | Context | Type |\n|---|---|---|---|\n| Slack | | chat | tool |\n"
+    _write_raw(vault, original)
+
+    def boom(src, dst):
+        raise OSError("disk full")
+    monkeypatch.setattr(gl.os, "replace", boom)
+
+    with pytest.raises(OSError):
+        gl.add_terms([_JIRA], vault)
+    assert _read_raw(vault) == original
+    assert os.listdir(os.path.join(vault, "FuseMark")) == ["Glossary.md"]

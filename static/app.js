@@ -404,11 +404,17 @@ function toggleGlossaryTerm(jobId, canonical, checked) {
 
 async function applyGlossary(jobId, approve) {
   const selected = glossarySelection[jobId] ? Array.from(glossarySelection[jobId]) : [];
-  await fetch(`/jobs/${jobId}/glossary`, {
+  const res = await fetch(`/jobs/${jobId}/glossary`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({approve: approve ? selected : []}),
   });
+  if (!res.ok) {
+    // The server kept the suggestions — leave the card and selection as is.
+    const err = await res.json().catch(() => ({}));
+    alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
+    return;
+  }
   delete glossarySelection[jobId];
   refreshJobs();
 }
