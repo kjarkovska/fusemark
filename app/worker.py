@@ -27,6 +27,11 @@ from app.notes import save_note, save_transcript, load_template, split_template_
 POLL_INTERVAL = 5   # seconds between queue checks
 MAX_RETRIES = 5     # max retries for generation errors before marking as error
 
+NO_SPEECH_MESSAGE = (
+    "No speech detected in the recording — check that the right microphone "
+    "and output device are selected in Settings. The audio was kept."
+)
+
 
 class Worker:
     def __init__(self, config_loader=None):
@@ -100,6 +105,16 @@ class Worker:
                     self.on_tooltip("FuseMark")
                 return
             job = q.get_job(job_id)  # re-fetch to pick up transcript
+
+            # A silent recording (dead/muted mic, wrong device) transcribes to
+            # nothing. Don't pay for an LLM call that would invent a note from
+            # the label alone (#93) — stop here and keep the audio.
+            if not (job.get("transcript") or "").strip():
+                q.update_job(job_id, status="error", error_message=NO_SPEECH_MESSAGE)
+                logger.warning("Job %s: no speech detected — skipping note generation", job_id)
+                if self.on_tooltip:
+                    self.on_tooltip("FuseMark")
+                return
         # else: transcript pre-populated (imported) — skip directly to generation
 
         # Generation errors → retry up to MAX_RETRIES, then error

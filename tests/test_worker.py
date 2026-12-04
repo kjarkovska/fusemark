@@ -132,6 +132,27 @@ def test_transcription_error_marks_job_error(mocks):
     mocks["generate"].assert_not_called()
 
 
+@pytest.mark.parametrize("empty", ["", "   \n  ", None])
+def test_empty_transcript_marks_error_without_llm_call(mocks, empty):
+    """#93: a silent recording must not trigger a paid LLM call that invents
+    a note — the job errors with a 'no speech' message and keeps its audio."""
+    from app.worker import NO_SPEECH_MESSAGE
+    mocks["transcribe"].return_value = empty or ""
+    mocks["q"].get_job.return_value = _make_job({"transcript": empty})
+
+    w = Worker()
+    w._process_next()
+
+    mocks["q"].update_job.assert_any_call(
+        "test-job-id", status="error", error_message=NO_SPEECH_MESSAGE,
+    )
+    mocks["generate"].assert_not_called()
+    mocks["suggest"].assert_not_called()
+    mocks["save_note"].assert_not_called()
+    called_statuses = [c.args[1] for c in mocks["q"].set_status.call_args_list]
+    assert "done" not in called_statuses
+
+
 def test_model_not_ready_uses_clean_message(mocks):
     mocks["transcribe"].side_effect = ModelNotReadyError(
         "Whisper model not downloaded — go to Settings to download it."

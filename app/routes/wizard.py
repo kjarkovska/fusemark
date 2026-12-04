@@ -112,7 +112,12 @@ def wizard_browse_folder():
 @bp.route("/wizard/complete", methods=["POST"])
 def wizard_complete():
     data = request.get_json(silent=True) or {}
-    config = cfg.load()
+    try:
+        devices = {field: cfg.parse_device_index(data.get(field))
+                   for field in ("output_device", "input_device")}
+    except (TypeError, ValueError) as exc:
+        return jsonify({"ok": False, "error": f"Invalid setting: {exc}"}), 400
+
     provider = data.get("llm_provider", "anthropic")
     key = (data.get("llm_key") or "").strip()
     if key:
@@ -125,20 +130,23 @@ def wizard_complete():
         elif provider == "mistral":
             from app.llm.mistral_provider import set_api_key
             set_api_key(key)
-    for field in ("llm_provider", "whisper_model", "vault_path"):
-        if field in data:
-            config[field] = data[field]
-    for field in ("output_device", "input_device"):
-        val = data.get(field)
-        config[field] = int(val) if val not in (None, "", "null") else None
-    config["setup_complete"] = True
-    cfg.save(config)
+    # Hold the config lock across load-mutate-save, like /settings/save —
+    # the startup update check writes config.json concurrently (#99).
+    with cfg.lock():
+        config = cfg.load()
+        for field in ("llm_provider", "whisper_model", "vault_path"):
+            if field in data:
+                config[field] = data[field]
+        config.update(devices)
+        config["setup_complete"] = True
+        cfg.save(config)
     return jsonify({"ok": True})
 
 
 @bp.route("/wizard/reset", methods=["POST"])
 def wizard_reset():
-    config = cfg.load()
-    config["setup_complete"] = False
-    cfg.save(config)
+    with cfg.lock():
+        config = cfg.load()
+        config["setup_complete"] = False
+        cfg.save(config)
     return jsonify({"ok": True})

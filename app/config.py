@@ -87,12 +87,24 @@ def load():
             except OSError:
                 logger.warning("config.json was corrupt and could not be backed up — using defaults")
             return dict(DEFAULTS)
-        merged = {**DEFAULTS, **data}
-        # Upgrade old model default to turbo
-        if merged.get("whisper_model") == "large-v3":
-            merged["whisper_model"] = "large-v3-turbo"
-        return merged
+        # No model rewriting here: "large-v3" is a real choice offered in
+        # Settings (#94). A Phase 1 migration used to force it back to
+        # "large-v3-turbo" on every load, so the choice never took effect.
+        return {**DEFAULTS, **data}
     return dict(DEFAULTS)
+
+
+def parse_device_index(value):
+    """Settings/wizard device field → int index, or None for "system default".
+    Raises ValueError for anything else (#100)."""
+    if value in (None, "", "null"):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"invalid device index: {value!r}")
+    index = int(value)  # ValueError / TypeError on junk
+    if index < 0:
+        raise ValueError(f"invalid device index: {value!r}")
+    return index
 
 
 def save(config):
