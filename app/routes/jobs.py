@@ -112,6 +112,18 @@ def route_job_retry(job_id):
     audio = job.get("audio_path") or job.get("recording_path")
     if audio and not os.path.exists(audio):
         return jsonify({"error": "Recording file has been deleted. This job cannot be retried."}), 409
+
+    # A recording whose mp3 mix failed (#88) has no audio_path yet, but its
+    # raw partial WAVs were kept — re-mix them now so the job can proceed.
+    if not audio and not job.get("transcript"):
+        from app.recorder import has_partials
+        from app.recording_service import remix_partials
+        if has_partials(job_id):
+            if not remix_partials(job_id):
+                return jsonify({"error": "The raw recording still could not be converted to mp3 "
+                                         "(is ffmpeg installed?). The audio is kept — try again "
+                                         "after fixing the cause."}), 409
+
     q.update_job(job_id, status="queued", error_message=None, retry_count=0)
     return jsonify({"ok": True})
 

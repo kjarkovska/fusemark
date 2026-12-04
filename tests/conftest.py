@@ -1,6 +1,14 @@
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _ffmpeg_available(monkeypatch):
+    """RecordingService.start() refuses to record without ffmpeg (#88).
+    Tests mock the Recorder and never run ffmpeg, so report it as present
+    regardless of the machine; tests of the guard override this."""
+    monkeypatch.setattr("app.recording_service.ffmpeg_available", lambda: True)
+
+
 @pytest.fixture
 def tmp_vault(tmp_path):
     (tmp_path / "FuseMark" / "Templates").mkdir(parents=True)

@@ -240,20 +240,35 @@ class Recorder:
             raise
 
     def stop(self):
-        if self._system_stream:
-            self._system_stream.stop_stream()
-            self._system_stream.close()
-            self._system_stream = None
-        if self._mic_stream:
-            self._mic_stream.stop_stream()
-            self._mic_stream.close()
-            self._mic_stream = None
+        """Stop capture and close the partial WAVs. Best-effort and never raises:
+        each stream, the PyAudio instance and each WAV handle is released
+        independently, so one failure (e.g. a headset that disconnected
+        mid-meeting makes stop_stream() raise) can't leave the WAV handles open
+        and the recorded audio unusable."""
+        for attr in ("_system_stream", "_mic_stream"):
+            stream = getattr(self, attr)
+            if stream is None:
+                continue
+            setattr(self, attr, None)
+            try:
+                stream.stop_stream()
+            except Exception:
+                logger.warning("Failed to stop %s", attr, exc_info=True)
+            try:
+                stream.close()
+            except Exception:
+                logger.warning("Failed to close %s", attr, exc_info=True)
         if self._pa:
-            self._pa.terminate()
-            self._pa = None
+            pa, self._pa = self._pa, None
+            try:
+                pa.terminate()
+            except Exception:
+                logger.warning("Failed to terminate PyAudio", exc_info=True)
 
         # stop_stream() above blocks until in-flight callbacks finish, so no
-        # callback can be running by the time we close the WAV handles.
+        # callback can be running by the time we close the WAV handles. (If
+        # stop_stream() failed, a stray callback still no-ops: the handle is
+        # cleared under the lock before it is closed.)
         with self._lock:
             for attr in ("_system_wav", "_mic_wav"):
                 wav = getattr(self, attr)
@@ -286,7 +301,14 @@ class Recorder:
         self._discard_partials()
 
     def save(self, path):
-        """Mix both partial WAVs and write to path as .mp3. Returns path."""
+        """Mix both partial WAVs and write to path as .mp3. Returns path.
+
+        The partial WAVs are deleted only after ffmpeg succeeds. If the mix
+        fails (ffmpeg missing, disk full, ffmpeg crash) they stay on disk
+        under recordings/.partial/<session_id>.*.wav — they are the only copy
+        of the meeting, and RecordingService / startup salvage can re-mix
+        them later via salvage_partial().
+        """
         if self._system_wav is not None or self._mic_wav is not None:
             self.stop()
 
@@ -301,28 +323,26 @@ class Recorder:
 
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 
-        try:
-            # ffmpeg mixes the two streams, resamples to 16 kHz mono, encodes mp3
-            result = subprocess.run(
-                [
-                    ffmpeg_exe(), "-y",
-                    "-i", system_path,
-                    "-i", mic_path,
-                    "-filter_complex", "amix=inputs=2:duration=longest",
-                    "-ar", "16000",
-                    "-ac", "1",
-                    "-b:a", OUTPUT_BITRATE,
-                    path,
-                ],
-                capture_output=True,
-                text=True,
-                creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-            if result.returncode != 0:
-                raise RuntimeError(f"ffmpeg failed:\n{result.stderr}")
-        finally:
-            self._discard_partials()
+        # ffmpeg mixes the two streams, resamples to 16 kHz mono, encodes mp3
+        result = subprocess.run(
+            [
+                ffmpeg_exe(), "-y",
+                "-i", system_path,
+                "-i", mic_path,
+                "-filter_complex", "amix=inputs=2:duration=longest",
+                "-ar", "16000",
+                "-ac", "1",
+                "-b:a", OUTPUT_BITRATE,
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed:\n{result.stderr}")
 
+        self._discard_partials()
         logger.info("Saved: %s", path)
         return path
 
@@ -373,6 +393,21 @@ def _open_partial_wav(path, channels, rate):
     wf.setsampwidth(2)  # FORMAT = paInt16 = 2 bytes
     wf.setframerate(rate)
     return wf
+
+
+def has_partials(session_id: str) -> bool:
+    """True if any partial WAV for this session is still on disk."""
+    return any(os.path.exists(p) for p in partial_paths(session_id))
+
+
+def discard_partials(session_id: str) -> None:
+    """Delete a session's partial WAVs, if any."""
+    for p in partial_paths(session_id):
+        if os.path.exists(p):
+            try:
+                os.unlink(p)
+            except OSError:
+                logger.warning("Failed to remove partial WAV: %s", p)
 
 
 def list_partial_sessions() -> list:
@@ -433,47 +468,51 @@ def rewrite_wav_header(path: str) -> bool:
 
 
 def salvage_partial(session_id: str, out_path: str) -> str | None:
-    """Repair and mix a crash-orphaned session's partial WAVs into out_path.
+    """Repair and mix a session's leftover partial WAVs into out_path.
 
-    Returns out_path on success, None if nothing usable was recoverable.
-    Always deletes the partial WAVs afterward, whether salvage succeeded or not.
+    Used for crash recovery at startup and to re-mix a recording whose
+    original ffmpeg mix failed. Returns out_path on success, None otherwise.
+
+    The partial WAVs are deleted on success, and when neither file is a
+    usable WAV (nothing to recover). When ffmpeg itself fails — missing,
+    disk full, crash — they are KEPT, so a later attempt can still recover
+    the meeting.
     """
     system_path, mic_path = partial_paths(session_id)
     system_ok = os.path.exists(system_path) and rewrite_wav_header(system_path)
     mic_ok = os.path.exists(mic_path) and rewrite_wav_header(mic_path)
 
-    try:
-        if system_ok and mic_ok:
-            args = [
-                ffmpeg_exe(), "-y",
-                "-i", system_path, "-i", mic_path,
-                "-filter_complex", "amix=inputs=2:duration=longest",
-                "-ar", "16000", "-ac", "1", "-b:a", OUTPUT_BITRATE, out_path,
-            ]
-        elif system_ok or mic_ok:
-            args = [
-                ffmpeg_exe(), "-y",
-                "-i", system_path if system_ok else mic_path,
-                "-ar", "16000", "-ac", "1", "-b:a", OUTPUT_BITRATE, out_path,
-            ]
-        else:
-            return None
+    if system_ok and mic_ok:
+        args = [
+            ffmpeg_exe(), "-y",
+            "-i", system_path, "-i", mic_path,
+            "-filter_complex", "amix=inputs=2:duration=longest",
+            "-ar", "16000", "-ac", "1", "-b:a", OUTPUT_BITRATE, out_path,
+        ]
+    elif system_ok or mic_ok:
+        args = [
+            ffmpeg_exe(), "-y",
+            "-i", system_path if system_ok else mic_path,
+            "-ar", "16000", "-ac", "1", "-b:a", OUTPUT_BITRATE, out_path,
+        ]
+    else:
+        discard_partials(session_id)
+        return None
 
+    try:
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         result = subprocess.run(
             args, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW
         )
-        if result.returncode != 0:
-            logger.warning("Salvage ffmpeg failed for session %s: %s", session_id, result.stderr)
-            return None
-        return out_path
-    finally:
-        for p in (system_path, mic_path):
-            if os.path.exists(p):
-                try:
-                    os.unlink(p)
-                except OSError:
-                    logger.warning("Failed to remove partial WAV after salvage: %s", p)
+    except Exception as exc:  # e.g. FileNotFoundError when ffmpeg is missing
+        logger.warning("Salvage could not run ffmpeg for session %s: %s", session_id, exc)
+        return None
+    if result.returncode != 0:
+        logger.warning("Salvage ffmpeg failed for session %s: %s", session_id, result.stderr)
+        return None
+
+    discard_partials(session_id)
+    return out_path
 
 
 # ------------------------------------------------------------------

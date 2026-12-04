@@ -257,9 +257,9 @@ def test_stop_when_save_raises_still_notifies_tray(service_with_tray, tmp_path, 
     tray.set_recording.assert_called_with(False)
 
 
-def test_stop_discards_recorder_when_save_fails(service, tmp_path, monkeypatch):
-    """A crashed/failed save() leaves partial WAVs on disk — discard() must
-    run to clean them up instead of just dropping the Recorder object."""
+def test_stop_never_discards_recorder_when_save_fails(service, tmp_path, monkeypatch):
+    """#88: a failed save() may leave the only copy of the meeting in the
+    partial WAVs — the service must not discard them."""
     monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
     mock_rec = MagicMock()
     mock_rec.save.side_effect = RuntimeError("boom")
@@ -268,24 +268,44 @@ def test_stop_discards_recorder_when_save_fails(service, tmp_path, monkeypatch):
 
     service.stop()
 
-    mock_rec.discard.assert_called_once()
+    mock_rec.discard.assert_not_called()
 
 
-def test_stop_discards_recorder_when_stop_itself_raises(service, tmp_path, monkeypatch):
-    """If r.stop() (not save()) is what fails, save() never runs and never
-    gets a chance to clean up — discard() is the only thing that will."""
+def test_stop_when_mix_fails_keeps_partials_and_says_so(service, tmp_path, monkeypatch):
+    """#88: when the mix fails with the partials still on disk, the job error
+    tells the user the audio was kept and Retry will work."""
+    from app.recorder import partial_paths
     monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
     mock_rec = MagicMock()
-    mock_rec.stop.side_effect = RuntimeError("stream teardown failed")
+    mock_rec.save.side_effect = RuntimeError("ffmpeg failed")
     with patch("app.recorder.Recorder", return_value=mock_rec):
-        start_result = service.start(label="Test")
+        job_id = service.start(label="Big meeting")["job_id"]
+
+    system_path, mic_path = partial_paths(job_id)
+    _write_partial_wav(system_path)
+    _write_partial_wav(mic_path)
 
     result = service.stop()
 
     assert "error" in result
-    mock_rec.discard.assert_called_once()
-    job = q.get_job(start_result["job_id"])
+    job = q.get_job(job_id)
     assert job["status"] == "error"
+    assert "raw audio was kept" in job["error_message"]
+    assert os.path.exists(system_path) and os.path.exists(mic_path)
+
+
+def test_start_refuses_when_ffmpeg_missing(service, tmp_path, monkeypatch):
+    """#88: without ffmpeg the recording could never be saved — refuse before
+    creating a job or opening any audio device."""
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("app.recording_service.ffmpeg_available", lambda: False)
+    with patch("app.recorder.Recorder") as mock_cls:
+        result = service.start(label="Test")
+
+    assert "ffmpeg" in result["error"]
+    mock_cls.assert_not_called()
+    assert q.list_jobs() == []
+    assert service.is_recording is False
 
 
 # ------------------------------------------------------------------
@@ -396,6 +416,68 @@ def test_salvage_sweeps_orphan_partial_for_job_not_recording(tmp_path, monkeypat
     assert salvaged == 0
     assert not os.path.exists(system_path)
     assert not os.path.exists(mic_path)
+
+
+def test_salvage_remixes_error_job_whose_mix_failed(tmp_path, monkeypatch):
+    """#88: an 'error' job with no mp3 but kept partials is re-mixed at
+    startup and queued again."""
+    from app.recorder import partial_paths
+    from app.recording_service import salvage_interrupted_recordings
+
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    job_id = q.create_job(label="mix failed")
+    q.update_job(job_id, status="error", error_message="Recording could not be converted")
+    system_path, mic_path = partial_paths(job_id)
+    _write_partial_wav(system_path)
+    _write_partial_wav(mic_path)
+
+    with patch("app.recorder.subprocess.run", return_value=MagicMock(returncode=0, stderr="")):
+        assert salvage_interrupted_recordings() == 1
+
+    job = q.get_job(job_id)
+    assert job["status"] == "queued"
+    assert job["error_message"] is None
+    assert job["audio_path"].endswith(f"{job_id}.mp3")
+    assert not os.path.exists(system_path)
+
+
+def test_salvage_failure_keeps_partials_and_marks_error(tmp_path, monkeypatch):
+    """#88: if ffmpeg is still missing at startup, the partials survive and
+    the job explains how to recover — not 'no audio could be recovered'."""
+    from app.recorder import partial_paths
+    from app.recording_service import salvage_interrupted_recordings
+
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    job_id = q.create_job(label="crashed, no ffmpeg")  # still 'recording'
+    system_path, mic_path = partial_paths(job_id)
+    _write_partial_wav(system_path)
+    _write_partial_wav(mic_path)
+
+    with patch("app.recorder.subprocess.run", side_effect=FileNotFoundError("ffmpeg")):
+        assert salvage_interrupted_recordings() == 0
+
+    job = q.get_job(job_id)
+    assert job["status"] == "error"
+    assert "raw audio" in job["error_message"]
+    assert os.path.exists(system_path) and os.path.exists(mic_path)
+
+
+def test_salvage_sweeps_partials_of_error_job_that_has_audio(tmp_path, monkeypatch):
+    """An 'error' job that already has its mp3 (it failed later, e.g. in
+    transcription) doesn't need its partials — they're stale."""
+    from app.recorder import partial_paths
+    from app.recording_service import salvage_interrupted_recordings
+
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    audio = tmp_path / "rec.mp3"
+    audio.write_bytes(b"mp3")
+    job_id = q.create_job(label="transcription failed")
+    q.update_job(job_id, status="error", audio_path=str(audio))
+    system_path, mic_path = partial_paths(job_id)
+    _write_partial_wav(system_path)
+
+    assert salvage_interrupted_recordings() == 0
+    assert not os.path.exists(system_path)
 
 
 def test_salvage_returns_zero_when_nothing_to_salvage(tmp_path, monkeypatch):

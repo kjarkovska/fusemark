@@ -329,7 +329,9 @@ def test_save_invokes_ffmpeg_with_partial_wav_paths(monkeypatch, tmp_path):
     assert not os.path.exists(mic_path)
 
 
-def test_save_unlinks_partials_when_ffmpeg_fails(monkeypatch, tmp_path):
+def test_save_keeps_partials_when_ffmpeg_fails(monkeypatch, tmp_path):
+    """#88: the partial WAVs are the only copy of the meeting — a failed mix
+    must leave them on disk so the job can be re-mixed later."""
     pa, _ = _make_pa_mock()
     monkeypatch.setattr("app.recorder.pyaudio.PyAudio", lambda: pa)
 
@@ -344,8 +346,52 @@ def test_save_unlinks_partials_when_ffmpeg_fails(monkeypatch, tmp_path):
         with pytest.raises(RuntimeError, match="ffmpeg failed"):
             rec.save(str(tmp_path / "out.mp3"))
 
-    assert not os.path.exists(system_path)
-    assert not os.path.exists(mic_path)
+    assert os.path.exists(system_path)
+    assert os.path.exists(mic_path)
+
+
+def test_save_keeps_partials_when_ffmpeg_missing(monkeypatch, tmp_path):
+    """#88: ffmpeg not installed → subprocess.run raises FileNotFoundError.
+    That must not take the recorded audio with it."""
+    pa, _ = _make_pa_mock()
+    monkeypatch.setattr("app.recorder.pyaudio.PyAudio", lambda: pa)
+
+    rec = Recorder(session_id="job-no-ffmpeg")
+    rec.start()
+    _record_a_bit(rec)
+    system_path, mic_path = rec._system_wav_path, rec._mic_wav_path
+    rec.stop()
+
+    with patch("app.recorder.subprocess.run", side_effect=FileNotFoundError("ffmpeg")):
+        with pytest.raises(FileNotFoundError):
+            rec.save(str(tmp_path / "out.mp3"))
+
+    assert os.path.exists(system_path)
+    assert os.path.exists(mic_path)
+
+
+def test_stop_closes_wavs_even_when_stop_stream_raises(monkeypatch):
+    """#88: a stream that fails to stop (e.g. a disconnected headset) must not
+    stop the other stream or the WAV handles from being closed."""
+    pa = _make_pa_mock()[0]
+    system_stream, mic_stream = MagicMock(), MagicMock()
+    system_stream.stop_stream.side_effect = OSError("device gone")
+    pa.open.side_effect = [system_stream, mic_stream]
+    monkeypatch.setattr("app.recorder.pyaudio.PyAudio", lambda: pa)
+
+    rec = Recorder(session_id="job-stop-fail")
+    rec.start()
+    _record_a_bit(rec)
+    rec.stop()  # must not raise
+
+    system_stream.close.assert_called_once()
+    mic_stream.stop_stream.assert_called_once()
+    mic_stream.close.assert_called_once()
+    pa.terminate.assert_called_once()
+    assert rec._system_wav is None and rec._mic_wav is None
+    # The WAV was closed properly, so its header is valid and readable.
+    with wave.open(rec._system_wav_path, "rb") as wf:
+        assert wf.getnframes() > 0
 
 
 def test_save_calls_stop_first_if_still_open(monkeypatch, tmp_path):
@@ -461,9 +507,33 @@ def test_salvage_partial_returns_none_when_ffmpeg_fails(tmp_path):
         result = salvage_partial("job-salvage-fail", str(tmp_path / "out.mp3"))
 
     assert result is None
-    # Cleanup still happens even when ffmpeg fails.
+    # #88: the partials are kept so a later attempt can still recover them.
+    assert os.path.exists(system_path)
+    assert os.path.exists(mic_path)
+
+
+def test_salvage_partial_keeps_partials_when_ffmpeg_missing(tmp_path):
+    system_path, mic_path = partial_paths("job-salvage-noffmpeg")
+    _write_valid_wav(system_path, n_frames=50)
+    _write_valid_wav(mic_path, n_frames=50)
+
+    with patch("app.recorder.subprocess.run", side_effect=FileNotFoundError("ffmpeg")):
+        result = salvage_partial("job-salvage-noffmpeg", str(tmp_path / "out.mp3"))
+
+    assert result is None
+    assert os.path.exists(system_path)
+    assert os.path.exists(mic_path)
+
+
+def test_salvage_partial_deletes_unusable_partials(tmp_path):
+    """Files that aren't valid WAVs can never be recovered — delete them."""
+    system_path, mic_path = partial_paths("job-garbage")
+    os.makedirs(os.path.dirname(system_path), exist_ok=True)
+    with open(system_path, "wb") as f:
+        f.write(b"not a wav")
+
+    assert salvage_partial("job-garbage", str(tmp_path / "out.mp3")) is None
     assert not os.path.exists(system_path)
-    assert not os.path.exists(mic_path)
 
 
 def test_list_partial_sessions_finds_sessions_by_system_file(tmp_path):

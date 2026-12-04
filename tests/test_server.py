@@ -581,6 +581,57 @@ def test_retry_import_job_no_audio_succeeds(flask_client):
     assert q.get_job(job_id)["status"] == "queued"
 
 
+def _write_partial(path):
+    import os
+    import wave
+    os.makedirs(os.path.dirname(str(path)), exist_ok=True)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\x00\x01" * 50)
+
+
+def test_retry_remixes_kept_partials_when_mix_had_failed(flask_client, tmp_path, monkeypatch):
+    """#88: Retry on a recording whose mp3 mix failed re-mixes the kept raw
+    audio, then queues the job."""
+    import app.config as cfg
+    from app.recorder import partial_paths
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    job_id = q.create_job(label="mix failed")
+    q.update_job(job_id, status="error", error_message="could not be converted")
+    for p in partial_paths(job_id):
+        _write_partial(p)
+
+    with patch("app.recorder.subprocess.run", return_value=MagicMock(returncode=0, stderr="")):
+        r = flask_client.post(f"/jobs/{job_id}/retry")
+
+    assert r.status_code == 200
+    job = q.get_job(job_id)
+    assert job["status"] == "queued"
+    assert job["audio_path"].endswith(f"{job_id}.mp3")
+
+
+def test_retry_remix_failure_returns_409_and_keeps_partials(flask_client, tmp_path, monkeypatch):
+    import os
+    import app.config as cfg
+    from app.recorder import partial_paths
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    job_id = q.create_job(label="mix failed")
+    q.update_job(job_id, status="error", error_message="could not be converted")
+    paths = partial_paths(job_id)
+    for p in paths:
+        _write_partial(p)
+
+    with patch("app.recorder.subprocess.run", side_effect=FileNotFoundError("ffmpeg")):
+        r = flask_client.post(f"/jobs/{job_id}/retry")
+
+    assert r.status_code == 409
+    assert "ffmpeg" in r.get_json()["error"]
+    assert q.get_job(job_id)["status"] == "error"
+    assert all(os.path.exists(p) for p in paths)
+
+
 def test_retry_resets_retry_count(flask_client, tmp_path):
     audio = tmp_path / "rec.mp3"
     audio.write_bytes(b"")
@@ -1179,7 +1230,7 @@ def test_wizard_test_recording_cleans_up_on_save_failure(flask_client, tmp_path,
         r = flask_client.post("/wizard/test-recording")
     assert r.status_code == 500
     assert "error" in r.get_json()
-    mock_rec.stop.assert_called()
+    mock_rec.discard.assert_called()
 
 
 def test_wizard_playback_serves_file(flask_client, tmp_path, monkeypatch):
@@ -1339,6 +1390,22 @@ def test_recordings_cleanup_keeps_partial_for_active_recording_job(flask_client,
     wav.write_bytes(b"audio")
     r = flask_client.post("/recordings/cleanup")
     assert r.status_code == 200
+    assert r.get_json()["deleted"] == 0
+    assert wav.exists()
+
+
+def test_recordings_cleanup_keeps_partial_for_error_job_without_audio(flask_client, tmp_path, monkeypatch):
+    """#88: an 'error' job whose mix failed has only its partials — cleanup
+    must not delete the last copy of the meeting."""
+    import app.config as cfg
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    rdir = tmp_path / "recordings"
+    (rdir / ".partial").mkdir(parents=True)
+    job_id = q.create_job(label="mix failed")
+    q.update_job(job_id, status="error")
+    wav = rdir / ".partial" / f"{job_id}.system.wav"
+    wav.write_bytes(b"audio")
+    r = flask_client.post("/recordings/cleanup")
     assert r.get_json()["deleted"] == 0
     assert wav.exists()
 
