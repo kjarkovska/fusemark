@@ -4,15 +4,19 @@ worker.py — Background job processor for FuseMark
   queued -> transcribing -> generating -> done
 
 Error strategy:
-  - Transcription error  → job marked 'error', audio preserved (needs human review)
-  - Claude API error     → job reset to 'queued' for automatic retry (up to MAX_RETRIES)
-  - vault_path not set   → job reset to 'queued', retries once vault is configured
+  - Transcription error   → job marked 'error', audio preserved (needs human review)
+  - Temporary LLM error   → job reset to 'queued' and retried with growing delays
+    (rate limit, overload, 5xx, network)   (RETRY_DELAYS: 30 s … 30 min, ~52 min in total)
+  - Permanent LLM error   → job marked 'error' at once (bad key, 400/404, truncated note)
+  - vault_path not set    → retried on the same schedule, so setting the vault in
+                            Settings within the hour lets the job finish
 """
 
 import json
 import logging
 import os
 import threading
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +80,9 @@ class Worker:
 
     def _process_next(self, audio_track: bool = True):
         jobs = q.list_jobs(status="queued", has_transcript=not audio_track)
+        # A job waiting out a retry delay is skipped, so it neither hammers a
+        # struggling provider nor blocks the jobs queued behind it (#91).
+        jobs = [j for j in jobs if _is_due(j)]
         if not jobs:
             return
 
@@ -108,13 +115,16 @@ class Worker:
         except _RetryableError as exc:
             retries = job.get("retry_count", 0) or 0
             if retries < MAX_RETRIES:
+                delay = _retry_delay(retries)
                 q.update_job(
                     job_id,
                     status="queued",
                     retry_count=retries + 1,
+                    next_attempt_at=(_now() + timedelta(seconds=delay)).isoformat(),
                     error_message=str(exc),
                 )
-                logger.warning("Job %s will retry (%s/%s): %s", job_id, retries + 1, MAX_RETRIES, exc)
+                logger.warning("Job %s will retry in %ss (%s/%s): %s",
+                               job_id, delay, retries + 1, MAX_RETRIES, exc)
             else:
                 q.update_job(job_id, status="error", error_message=f"Generation failed after {MAX_RETRIES} retries: {exc}")
                 logger.error("Job %s exceeded max retries: %s", job_id, exc)
@@ -222,6 +232,41 @@ class Worker:
 
 class _RetryableError(Exception):
     """Raised when a generation step fails but should be retried automatically."""
+
+
+# Wait before retry N (1-based). Long enough to ride out a provider overload
+# or short outage; ~52 minutes from the first failure to giving up.
+RETRY_DELAYS = (30, 120, 300, 900, 1800)
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _retry_delay(retries_so_far: int) -> int:
+    return RETRY_DELAYS[min(retries_so_far, len(RETRY_DELAYS) - 1)]
+
+
+def _is_due(job) -> bool:
+    """Whether a queued job may be picked up now.
+
+    Only an automatic retry (retry_count > 0) waits for next_attempt_at; a
+    fresh job, or one the user re-queued with Retry (which resets
+    retry_count to 0), runs immediately. An unreadable timestamp never
+    blocks a job.
+    """
+    if not job.get("retry_count"):
+        return True
+    raw = job.get("next_attempt_at")
+    if not raw:
+        return True
+    try:
+        due = datetime.fromisoformat(raw)
+    except (TypeError, ValueError):
+        return True
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=timezone.utc)
+    return _now() >= due
 
 
 def _enforce_size_limit(config):

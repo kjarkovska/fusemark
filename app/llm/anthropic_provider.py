@@ -8,7 +8,7 @@ import keyring
 from app.exceptions import LLMAuthError, LLMRateLimitError, LLMTransientError, LLMTruncatedError
 from app.glossary import load as load_glossary
 from app import prompts
-from app.llm._common import build_system_prompt
+from app.llm._common import build_system_prompt, is_transient_status, request_error
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +88,12 @@ def generate_notes(transcript, label="", folder="", scratch_notes="", extra_cont
         raise LLMRateLimitError(str(exc)) from exc
     except anthropic.AuthenticationError as exc:
         raise LLMAuthError("Invalid API key for Anthropic. Check Settings → API Keys.") from exc
-    except (anthropic.APIConnectionError, anthropic.APIStatusError) as exc:
+    except anthropic.APIConnectionError as exc:  # includes timeouts
         raise LLMTransientError(str(exc)) from exc
+    except anthropic.APIStatusError as exc:
+        if is_transient_status(exc.status_code):  # 5xx, 529 overloaded, 408/409
+            raise LLMTransientError(str(exc)) from exc
+        raise request_error("Anthropic", exc.status_code, exc) from exc
 
     if message.stop_reason == "max_tokens":
         raise LLMTruncatedError(

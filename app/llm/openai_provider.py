@@ -9,7 +9,7 @@ from openai import OpenAI
 from app.exceptions import LLMAuthError, LLMRateLimitError, LLMTransientError, LLMTruncatedError
 from app.glossary import load as load_glossary
 from app import prompts
-from app.llm._common import build_system_prompt
+from app.llm._common import build_system_prompt, is_transient_status, request_error
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +91,12 @@ def generate_notes(transcript, label="", folder="", scratch_notes="", extra_cont
         raise LLMRateLimitError(str(exc)) from exc
     except openai.AuthenticationError as exc:
         raise LLMAuthError("Invalid API key for OpenAI. Check Settings → API Keys.") from exc
-    except (openai.APIConnectionError, openai.APIStatusError) as exc:
+    except openai.APIConnectionError as exc:  # includes timeouts
         raise LLMTransientError(str(exc)) from exc
+    except openai.APIStatusError as exc:
+        if is_transient_status(exc.status_code):
+            raise LLMTransientError(str(exc)) from exc
+        raise request_error("OpenAI", exc.status_code, exc) from exc
 
     if response.choices[0].finish_reason == "length":
         raise LLMTruncatedError(

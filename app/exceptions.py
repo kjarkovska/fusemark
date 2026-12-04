@@ -18,5 +18,11 @@ class LLMTransientError(Exception):
     """Raised on a connection failure or 5xx/overloaded response from the LLM provider — safe to retry."""
 
 
+class LLMRequestError(Exception):
+    """Raised when the LLM provider permanently rejects the request (a 4xx other
+    than auth/rate-limit — e.g. 400 prompt too long, 404 model not found).
+    Retrying the same request can't succeed, so the job fails immediately."""
+
+
 class LLMTruncatedError(Exception):
     """Raised when the LLM response was cut off at the max_tokens limit."""
