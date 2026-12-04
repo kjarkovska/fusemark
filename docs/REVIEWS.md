@@ -4,9 +4,88 @@ Consolidated review log, newest first. One file for all reviews — do not creat
 
 | Date | Version | Scope | Findings filed as |
 |---|---|---|---|
+| [2026-12-04](#review-2026-12-04) | v1.1.0 | Full application review + audit of earlier reviews for unfiled items | #88–#106 |
 | [2026-08-02](#glossary-workflows-verification-2026-08-02) | v1.1 (unreleased) | Glossary workflows end-to-end (#35) | 2 bugs, fixed in the same pass — no new issues filed |
 | [2026-07-10](#review-2026-07-10) | v1.0.1 | Full application review | #51–#60, comments on #44/#35 |
 | [2026-07-04](#review-2026-07-04) | v1.0.0 | Full codebase: security / technical / privacy / enhancements | #36–#45 |
+
+---
+
+# Review: 2026-12-04
+
+**Reviewer:** Claude (Opus 5.5)
+**Scope:** Full application review of everything not already covered by the reviews below, plus an audit of those reviews for items that were never filed or never fixed.
+**Posture:** Report only. No code was changed as part of this review.
+
+Version reviewed: v1.1.0 (`app/version.py`), `main` at `ef1c8e5`. Same day, before the review: Dependabot alerts cleared by bumping six pinned dependencies (PR #87).
+
+Findings filed as GitHub issues on 2026-12-04: H1→[#88](https://github.com/kjarkovska/fusemark/issues/88), M1→[#89](https://github.com/kjarkovska/fusemark/issues/89), M2→[#90](https://github.com/kjarkovska/fusemark/issues/90), M3→[#91](https://github.com/kjarkovska/fusemark/issues/91), M4→[#92](https://github.com/kjarkovska/fusemark/issues/92), M5→[#93](https://github.com/kjarkovska/fusemark/issues/93), M6→[#94](https://github.com/kjarkovska/fusemark/issues/94), L1→[#95](https://github.com/kjarkovska/fusemark/issues/95), L2→[#96](https://github.com/kjarkovska/fusemark/issues/96), L3→[#97](https://github.com/kjarkovska/fusemark/issues/97), L4→[#98](https://github.com/kjarkovska/fusemark/issues/98), L5→[#99](https://github.com/kjarkovska/fusemark/issues/99). Carried over from 2026-07-04: T4→[#100](https://github.com/kjarkovska/fusemark/issues/100), S4→[#101](https://github.com/kjarkovska/fusemark/issues/101), U4→[#102](https://github.com/kjarkovska/fusemark/issues/102), B1–B4→[#103](https://github.com/kjarkovska/fusemark/issues/103)–[#106](https://github.com/kjarkovska/fusemark/issues/106), T5 folded into #95. All review findings are in the v1.2 milestone; B1–B4 have no milestone.
+
+## TL;DR
+
+The v1.0.2 and v1.1 work holds up: the recorder streams to disk, salvage after a crash works, the template and glossary loops are wired end to end, and the security guards from 2026-07-04 are intact. 545 tests pass.
+
+One finding needs fixing before anything else:
+
+- **H1 (data loss):** if the ffmpeg mix fails when a recording stops, the raw audio is deleted anyway, so the whole meeting is lost. ffmpeg being missing is enough to trigger it, and the app still allows recording without ffmpeg.
+
+The medium findings are mostly about quiet quality loss: the glossary hardly affects transcription (M2), silent recordings still produce an invented note (M5), and errors that can never succeed are retried while the ones that could succeed are given up on too quickly (M3).
+
+## 1. High
+
+### H1 — A failed ffmpeg mix permanently deletes the meeting's raw audio → [#88](https://github.com/kjarkovska/fusemark/issues/88)
+`Recorder.save()` deletes the partial WAVs in a `finally:` block, so they go even when ffmpeg fails, and `RecordingService.stop()`'s error path calls `r.discard()` as well. Triggers: ffmpeg missing (startup only logs it), disk full during a long meeting, ffmpeg crash. Retry then fails with "Job has no audio_path", and startup salvage only looks at jobs still in `recording`. Related: `Recorder.stop()` stops at the first exception, so a stream that fails to stop leaves the other handles open. Fix: delete the partials only after a successful mix, keep failed jobs salvageable, make `stop()` best-effort per resource, and refuse to record without ffmpeg.
+
+## 2. Medium
+
+### M1 — Approving a glossary suggestion wipes user edits in `Glossary.md` → [#89](https://github.com/kjarkovska/fusemark/issues/89)
+`glossary._save()` rewrites the file from the parsed table alone. Notes, frontmatter or extra columns the user added in their vault are deleted on the first approve click (reachable since v1.1, #44). The write is also non-atomic.
+
+### M2 — The glossary only biases the first ~30 s of transcription → [#90](https://github.com/kjarkovska/fusemark/issues/90)
+Checked against the installed faster-whisper source: `initial_prompt` only seeds the first window. Later windows are prompted with the last ~223 tokens of decoded text, and a long glossary is cut from the front to the same budget. faster-whisper's `hotwords=` applies to every window. Note: the 2026-08-02 verification marked "Whisper `initial_prompt`" as wired correctly — it is wired, but the mechanism itself is weak.
+
+### M3 — Permanent LLM errors are retried; temporary ones are given up on too fast → [#91](https://github.com/kjarkovska/fusemark/issues/91)
+Anthropic/OpenAI map every `APIStatusError` (including 400 prompt-too-long, 403, 404 model-retired) to `LLMTransientError`. The 5 retries are spaced by the 5 s poll interval, so they are all spent within about 30 s — too short for a provider outage. A missing `vault_path` uses the same budget, despite the worker docstring saying it retries until configured.
+
+### M4 — Tray shows "recording" even when starting failed → [#92](https://github.com/kjarkovska/fusemark/issues/92)
+`TrayIcon._start()` sets the recording state after calling `_on_start()` without checking the result. Related to #80.
+
+### M5 — Empty transcript still goes to the LLM → [#93](https://github.com/kjarkovska/fusemark/issues/93)
+A silent recording (dead mic, wrong device) produces an empty transcript. The worker still makes the paid call, and the model invents a note from the label and template.
+
+### M6 — Choosing `large-v3` is silently reverted → [#94](https://github.com/kjarkovska/fusemark/issues/94)
+`config.load()` rewrites `large-v3` to `large-v3-turbo` (a leftover Phase 1 migration, locked in by a test), while Settings offers `large-v3` and its 3.1 GB download.
+
+## 3. Low
+
+- **L1 — Imported non-mp3 audio is never cleaned up or counted** → [#95](https://github.com/kjarkovska/fusemark/issues/95). Size cap, Settings size figure and "Delete processed" all glob `*.mp3`. Also carries T5 from 2026-07-04.
+- **L2 — LLM model IDs are hard-coded** → [#96](https://github.com/kjarkovska/fusemark/issues/96). A retired model breaks every job until a new release.
+- **L3 — Partial WAVs over 4 GB** → [#97](https://github.com/kjarkovska/fusemark/issues/97). WAV sizes are 32-bit; the system partial passes 4 GB after ~6.2 h at 48 kHz or ~1.5 h at 192 kHz. Whether ffmpeg still reads the result is unverified.
+- **L4 — Port 5000 hard-coded, startup waits a fixed 0.8 s** → [#98](https://github.com/kjarkovska/fusemark/issues/98). A port conflict fails silently.
+- **L5 — Wizard config writes skip `cfg.lock()`** → [#99](https://github.com/kjarkovska/fusemark/issues/99).
+
+## 4. Audit of earlier reviews
+
+Every finding from 2026-07-04 and 2026-07-10 that was filed has been fixed and closed, except #45 (U5/U6), which is still open in v1.2. Items that were never filed and are still unresolved, now filed:
+
+| Earlier item | Status on 2026-12-04 | Now tracked as |
+|---|---|---|
+| S4 — prompt injection from transcripts (2026-07-04) | Still present: transcript is not delimited in prompts | [#101](https://github.com/kjarkovska/fusemark/issues/101) |
+| T4 — unvalidated casts in `/settings/save` (2026-07-04) | Still present, also in `/wizard/complete` | [#100](https://github.com/kjarkovska/fusemark/issues/100) |
+| T5 — `_enforce_size_limit` re-globs per iteration (2026-07-04) | Still present | folded into [#95](https://github.com/kjarkovska/fusemark/issues/95) |
+| U4 — meeting date + new folder in the recording flow (2026-07-04) | Still missing (import modals only) | [#102](https://github.com/kjarkovska/fusemark/issues/102) |
+| B1–B4 — bigger bets (2026-07-04) | Ideas, unstarted | [#103](https://github.com/kjarkovska/fusemark/issues/103)–[#106](https://github.com/kjarkovska/fusemark/issues/106), no milestone |
+
+## 5. Checked and fine
+
+Job-panel HTML escaping, Host/Origin guard, path-traversal guards (`folder`, template name, wizard playback), prompt placeholder substitution (#31), the recorder's thread locking, config atomic writes, retry-count reset, same-name note uniquifying.
+
+## Appendix — What was reviewed
+
+- All of `app/` except `i18n.py` and `autostart.py` (unchanged since the last review), with the new v1.1 code read in full: `recorder.py` streaming + salvage, `recording_service.py`, `routes/*`, `glossary.py`, `prompts.py`, `notes.py` template block.
+- Frontend: `static/app.js` interpolations checked for unescaped values.
+- Library behavior checked in the installed source: faster-whisper prompt handling, stdlib `wave` header patching.
+- Tests: 545 passed, ruff clean (run the same day during PR #87).
 
 ---
 
@@ -142,6 +221,8 @@ Version reviewed: v1.0.0 (`app/version.py`), branch `main`.
 All findings below were filed as GitHub issues [#36–#45](https://github.com/kjarkovska/fusemark/issues?q=is%3Aissue) on 2026-07-04 (T1→#36, S1→#37, S2→#38, S3→#39, T2→#40, T3→#41, P1→#42, U1→#43, U3→#44, U5/U6→#45).
 
 > **Status as of 2026-07-10:** S1/S2/S3 fixed in PR #46 (closed #37/#38/#39); T1/T2/T3 fixed in PR #47 (closed #36/#40/#41); P1 fixed in PR #48 (closed #42). Still open: U1 (#43), U3 (#44 — expanded by the 2026-07-10 review's F2), U5/U6 (#45). U2 was never filed in this round — now tracked as [#52](https://github.com/kjarkovska/fusemark/issues/52). U4 and B1–B4 remain unfiled.
+>
+> **Status as of 2026-12-04:** all filed items fixed except U5/U6 (#45, open). Previously unfiled items filed by the 2026-12-04 review: T4→#100, S4→#101, U4→#102, B1–B4→#103–#106, T5 folded into #95.
 
 ## TL;DR
 
