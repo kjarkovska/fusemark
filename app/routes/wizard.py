@@ -74,7 +74,9 @@ def wizard_test_recording():
         r.save(filepath)
     except Exception as exc:
         logger.exception("Wizard test recording failed")
-        r.stop()
+        # A throwaway 5-second test: unlike a real meeting (#88), its raw
+        # partial WAVs are not worth keeping when the mix fails.
+        r.discard()
         return jsonify({"error": str(exc)}), 500
     return jsonify({"filename": filename})
 

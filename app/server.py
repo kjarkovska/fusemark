@@ -165,16 +165,16 @@ def cleanup_recordings(data_dir, delete_processed=False, delete_orphans=True):
 
     if delete_orphans:
         # Partial WAVs are named "<job_id>.system.wav" / "<job_id>.mic.wav".
-        # Startup salvage (recording_service.salvage_interrupted_recordings)
-        # is the primary recovery path — anything still here for a job that
-        # isn't actively 'recording' is a leftover from a session that has
-        # already been salvaged, failed to salvage, or no longer exists.
+        # Keep them while they may be a job's only audio: a job still
+        # 'recording', or an 'error' job whose mp3 mix failed (#88) — those
+        # are re-mixed by Retry or startup salvage. Anything else is stale.
+        from app.recording_service import partials_are_salvageable
         partial_dir = Path(recordings_dir) / ".partial"
         if partial_dir.is_dir():
-            active_ids = {j["id"] for j in all_jobs if j["status"] == "recording"}
+            keep_ids = {j["id"] for j in all_jobs if partials_are_salvageable(j)}
             for wav in partial_dir.glob("*.wav"):
                 session_id = wav.name.split(".")[0]
-                if session_id not in active_ids:
+                if session_id not in keep_ids:
                     freed += wav.stat().st_size
                     wav.unlink(missing_ok=True)
                     deleted += 1
