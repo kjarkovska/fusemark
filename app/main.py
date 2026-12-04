@@ -225,12 +225,18 @@ def main():
         _update_taskbar()
 
     def _on_start():
-        server.start_recording()
-        # taskbar updated via server.on_recording → _on_recording callback
+        # Tray + taskbar are updated via RecordingService → tray.set_recording /
+        # server.on_recording, and only on success. Surface a failure instead
+        # of silently doing nothing (#92) — e.g. mic busy, ffmpeg missing, or
+        # a recording already running from the app window.
+        result = server.start_recording()
+        if isinstance(result, tuple):
+            tray.notify(f"Recording did not start: {result[0].get('error', 'unknown error')}")
 
     def _on_stop():
-        server.stop_recording()
-        # taskbar updated via server.on_recording → _on_recording callback
+        result = server.stop_recording()
+        if isinstance(result, tuple):
+            tray.notify(f"Recording could not be saved: {result[0].get('error', 'unknown error')}")
 
     def _quit():
         try:

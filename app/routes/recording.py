@@ -42,6 +42,7 @@ def route_status():
     return jsonify({
         "recording": server._recording_service.is_recording,
         "job_id": server._recording_service.current_job_id,
+        "elapsed_seconds": server._recording_service.elapsed_seconds,
     })
 
 

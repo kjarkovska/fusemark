@@ -6,13 +6,13 @@ States:
   recording     — red icon, menu shows Stop Recording
   transcribing  — blue icon (set from worker thread via set_transcribing())
 
-Icon bitmap is set only from tray menu callbacks (main thread) for recording
-state, because pystray's Win32 bitmap update must come from the message-pump
-thread.  The transcribing state uses the same safety: set_transcribing() only
-updates the menu; the bitmap is updated lazily when a menu action fires.
+Recording state is driven only by RecordingService (set_recording()), never
+optimistically by the menu callbacks — so the icon and menu reflect what
+actually happened, whether the recording was started from the tray or the
+app window. pystray posts icon/menu updates to its message-pump thread, so
+set_recording()/set_transcribing() are safe to call from any thread.
 
-The tray runs on the main thread (pystray requirement on Windows).
-Flask and the worker run on background threads.
+Left-click on the icon activates the default menu item ("Open").
 """
 
 import os
@@ -61,35 +61,34 @@ class TrayIcon:
         self._icon = None
 
     def _menu(self):
+        # "Open" is the default item: on Windows a left-click on the tray
+        # icon activates it (#84); the menu stays on right-click.
         if self._recording:
             return pystray.Menu(
                 pystray.MenuItem("Stop Recording", self._stop),
-                pystray.MenuItem("Open", self._open),
+                pystray.MenuItem("Open", self._open, default=True),
                 pystray.MenuItem("Quit", self._quit),
             )
         return pystray.Menu(
             pystray.MenuItem("Start Recording", self._start),
-            pystray.MenuItem("Open", self._open),
+            pystray.MenuItem("Open", self._open, default=True),
             pystray.MenuItem("Quit", self._quit),
         )
 
     # ------------------------------------------------------------------
-    # Tray menu callbacks — run on the main thread, safe to update icon
+    # Tray menu callbacks
+    #
+    # These deliberately don't change the recording state themselves (#92):
+    # on success RecordingService calls set_recording(), so the icon and
+    # menu only ever reflect what actually happened. On failure, main.py's
+    # callbacks show the error via notify().
     # ------------------------------------------------------------------
 
     def _start(self, icon, item):
         self._on_start()
-        self._recording = True
-        self._transcribing = False
-        icon.icon = ICON_RECORDING
-        icon.menu = self._menu()
 
     def _stop(self, icon, item):
         self._on_stop()
-        self._recording = False
-        self._transcribing = False
-        icon.icon = ICON_IDLE
-        icon.menu = self._menu()
 
     def _open(self, icon, item):
         self._on_open()
@@ -118,6 +117,16 @@ class TrayIcon:
     def set_tooltip(self, text):
         if self._icon:
             self._icon.title = text[:127]
+
+    def notify(self, message, title="FuseMark"):
+        """Show a Windows notification from the tray icon. Never raises —
+        a failed toast must not break the action that triggered it."""
+        if not self._icon:
+            return
+        try:
+            self._icon.notify(message[:255], title)
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------
     # Lifecycle

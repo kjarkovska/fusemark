@@ -22,6 +22,24 @@ def test_status_not_recording(flask_client):
     data = r.get_json()
     assert data["recording"] is False
     assert data["job_id"] is None
+    assert data["elapsed_seconds"] == 0
+
+
+def test_status_reports_recording_started_elsewhere(flask_client, tmp_path, monkeypatch):
+    """#80: a recording started from the tray must show up in /status, with
+    its duration, so the open page can switch to the recording view."""
+    import app.config as cfg
+    import app.server as srv
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        srv._recording_service.start(label="From tray")
+    try:
+        data = flask_client.get("/status").get_json()
+        assert data["recording"] is True
+        assert data["job_id"]
+        assert isinstance(data["elapsed_seconds"], int)
+    finally:
+        srv._recording_service.stop()
 
 
 # ------------------------------------------------------------------
