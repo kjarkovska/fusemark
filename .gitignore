@@ -25,3 +25,6 @@ htmlcov/
 # Packaging artifacts (bundled at build time, not committed)
 installer/ffmpeg/*.exe
 installer/Output/
+
+# Local design handoff material (not for GitHub)
+design_handoff_fusemark/
