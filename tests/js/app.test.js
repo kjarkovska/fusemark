@@ -163,3 +163,25 @@ test('levelToBarHeight caps at the full 16px bar height', () => {
   assert.equal(app.levelToBarHeight(1).heightPx, 16);
   assert.equal(app.levelToBarHeight(5).heightPx, 16); // over-driven input still clamps
 });
+
+// ------------------------------------------------------------------
+// recordingSyncAction() — keeping the page in step with the server (#80)
+// ------------------------------------------------------------------
+
+test('recordingSyncAction enters recording UI when the server started one elsewhere', () => {
+  assert.equal(app.recordingSyncAction(true, false, false), 'enter');
+});
+
+test('recordingSyncAction leaves recording UI when the server stopped elsewhere', () => {
+  assert.equal(app.recordingSyncAction(false, true, false), 'leave');
+});
+
+test('recordingSyncAction does nothing when page and server agree', () => {
+  assert.equal(app.recordingSyncAction(true, true, false), null);
+  assert.equal(app.recordingSyncAction(false, false, false), null);
+});
+
+test('recordingSyncAction defers to an in-flight start/stop from this page', () => {
+  assert.equal(app.recordingSyncAction(true, false, true), null);
+  assert.equal(app.recordingSyncAction(false, true, true), null);
+});

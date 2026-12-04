@@ -60,6 +60,23 @@ def test_recorder_property_none_after_stop(service, tmp_path, monkeypatch):
     assert service.recorder is None
 
 
+def test_elapsed_seconds_zero_when_not_recording(service):
+    assert service.elapsed_seconds == 0
+
+
+def test_elapsed_seconds_counts_from_start_and_resets_on_stop(service, tmp_path, monkeypatch):
+    """#80: lets the UI show the real duration of a recording it didn't start."""
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    clock = iter([1000.0, 1075.4])
+    monkeypatch.setattr("app.recording_service.time.monotonic", lambda: next(clock))
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        service.start()
+
+    assert service.elapsed_seconds == 75
+    service.stop()
+    assert service.elapsed_seconds == 0
+
+
 # ------------------------------------------------------------------
 # start()
 # ------------------------------------------------------------------

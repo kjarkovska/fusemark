@@ -10,6 +10,7 @@ also delegate here — so nothing outside this class touches the recorder.
 import logging
 import os
 import threading
+import time
 from typing import TYPE_CHECKING
 
 from app import config as cfg
@@ -26,6 +27,7 @@ class RecordingService:
     def __init__(self, tray=None):
         self._recorder: Recorder | None = None
         self._current_job_id: str | None = None
+        self._started_at: float | None = None  # time.monotonic() at start
         self._lock = threading.Lock()
         self._tray = tray
         self.on_recording = None  # optional callback(bool) — wired to taskbar update in main.py
@@ -46,6 +48,16 @@ class RecordingService:
     def current_job_id(self) -> str | None:
         with self._lock:
             return self._current_job_id
+
+    @property
+    def elapsed_seconds(self) -> int:
+        """Seconds since the current recording started, 0 if not recording.
+        Lets the UI show the real duration when it picks up a recording it
+        didn't start itself (tray, or a page reload) — #80."""
+        with self._lock:
+            if self._started_at is None:
+                return 0
+            return int(time.monotonic() - self._started_at)
 
     @property
     def recorder(self):
@@ -90,6 +102,7 @@ class RecordingService:
                 return {"error": str(exc)}
             self._recorder = r
             self._current_job_id = job_id
+            self._started_at = time.monotonic()
 
         if self._tray:
             self._tray.set_recording(True)
@@ -116,6 +129,7 @@ class RecordingService:
             job_id = self._current_job_id
             self._recorder = None
             self._current_job_id = None
+            self._started_at = None
 
         try:
             r.stop()

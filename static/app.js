@@ -25,33 +25,40 @@ async function toggleRecording() {
   }
 }
 
+// True while this page's own /start or /stop request is in flight, so
+// syncRecordingState() doesn't fight the click handler over the UI.
+let recordingRequestPending = false;
+
 async function startRecording() {
   const label = document.getElementById('label')?.value || '';
   const folder = document.getElementById('folder')?.value || 'Other';
   const template = document.getElementById('template')?.value || '';
 
-  const res = await fetch('/start', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({label, folder, template}),
-  });
+  recordingRequestPending = true;
+  try {
+    const res = await fetch('/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({label, folder, template}),
+    });
 
-  if (!res.ok) {
-    const err = await res.json();
-    alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
-    return;
+    if (!res.ok) {
+      const err = await res.json();
+      alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
+      return;
+    }
+
+    enterRecordingUI(0);
+  } finally {
+    recordingRequestPending = false;
   }
-
-  recording = true;
-  setRecorderUI(true);
-  startTimer();
-  startLevelMeter();
 }
 
 async function stopRecording() {
   const scratch = document.getElementById('scratch')?.value || '';
 
   // Update UI immediately — ffmpeg encoding on the server can take several seconds
+  recordingRequestPending = true;
   recording = false;
   stopTimer();
   stopLevelMeter();
@@ -60,21 +67,69 @@ async function stopRecording() {
     document.getElementById('scratch').value = '';
   }
 
-  const res = await fetch('/stop', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({scratch_notes: scratch}),
-  });
+  try {
+    const res = await fetch('/stop', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({scratch_notes: scratch}),
+    });
 
+    setRecorderUI(false);
+
+    if (!res.ok) {
+      const err = await res.json();
+      alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
+      return;
+    }
+
+    refreshJobs();
+  } finally {
+    recordingRequestPending = false;
+  }
+}
+
+function enterRecordingUI(elapsedSeconds) {
+  recording = true;
+  setRecorderUI(true);
+  startTimer(elapsedSeconds);
+  startLevelMeter();
+}
+
+function leaveRecordingUI() {
+  recording = false;
+  stopTimer();
+  stopLevelMeter();
   setRecorderUI(false);
+}
 
-  if (!res.ok) {
-    const err = await res.json();
-    alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
+// Pure so it's directly testable: what the page should do, given the
+// server's recording state and its own. A request from this page that is
+// still in flight always wins — its own handler will update the UI.
+function recordingSyncAction(serverRecording, uiRecording, requestPending) {
+  if (requestPending) return null;
+  if (serverRecording && !uiRecording) return 'enter';
+  if (!serverRecording && uiRecording) return 'leave';
+  return null;
+}
+
+// A recording can also be started or stopped from the tray while this page
+// is open (or hidden in the tray) — keep the page in step with the server
+// instead of only checking once on load (#80).
+async function syncRecordingState() {
+  if (!document.getElementById('rec-btn')) return;
+  let status;
+  try {
+    status = await fetch('/status').then(r => r.json());
+  } catch (_) {
     return;
   }
-
-  refreshJobs();
+  const action = recordingSyncAction(status.recording, recording, recordingRequestPending);
+  if (action === 'enter') {
+    enterRecordingUI(status.elapsed_seconds || 0);
+  } else if (action === 'leave') {
+    leaveRecordingUI();
+    refreshJobs();
+  }
 }
 
 function setRecorderUI(state) {
@@ -109,6 +164,7 @@ function startLevelMeter() {
   meter.innerHTML = Array(METER_BARS).fill(null)
     .map(() => '<span class="level-bar"></span>').join('');
   levelHistory = Array(METER_BARS).fill(0);
+  clearInterval(levelMeterInterval);  // never run two pollers at once
   pollLevel();
   levelMeterInterval = setInterval(pollLevel, 250);
 }
@@ -162,8 +218,9 @@ function stopLevelMeter() {
 // Timer
 // ------------------------------------------------------------------
 
-function startTimer() {
-  timerSeconds = 0;
+function startTimer(initialSeconds = 0) {
+  clearInterval(timerInterval);  // never run two timers at once
+  timerSeconds = initialSeconds;
   updateTimerDisplay();
   timerInterval = setInterval(() => {
     timerSeconds++;
@@ -452,23 +509,24 @@ function esc(str) {
 // ------------------------------------------------------------------
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // Restore recording state after page reload
-  const status = await fetch('/status').then(r => r.json());
-  if (status.recording) {
-    recording = true;
-    setRecorderUI(true);
-    startTimer();
-    startLevelMeter();
-  }
+  // Restore recording state after page reload, then keep it in sync with
+  // recordings started/stopped from the tray (#80).
+  await syncRecordingState();
 
   if (document.getElementById('jobs-list')) {
     refreshJobs();
-    jobsPollInterval = setInterval(refreshJobs, 3000);
+    jobsPollInterval = setInterval(() => {
+      refreshJobs();
+      syncRecordingState();
+    }, 3000);
   }
 
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeImportModal();
+  // Re-sync immediately when the window is shown again from the tray,
+  // rather than waiting for the next poll.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncRecordingState();
   });
+  window.addEventListener('focus', syncRecordingState);
 });
 
 // ------------------------------------------------------------------
@@ -482,8 +540,10 @@ function openImportModal() {
   document.getElementById('import-label').focus();
 }
 
-function closeImportModal(event) {
-  if (event && event.target !== document.getElementById('import-modal')) return;
+// The import modals close only via their X / Cancel buttons — not on an
+// outside click or Escape, which silently threw away a pasted transcript or
+// typed notes (#85).
+function closeImportModal() {
   document.getElementById('import-modal').style.display = 'none';
   document.getElementById('import-transcript').value = '';
   document.getElementById('import-label').value = '';
@@ -499,8 +559,7 @@ function openAudioModal() {
   document.getElementById('audio-label').focus();
 }
 
-function closeAudioModal(event) {
-  if (event && event.target !== document.getElementById('audio-modal')) return;
+function closeAudioModal() {
   document.getElementById('audio-modal').style.display = 'none';
   _audioFile = null;
   document.getElementById('audio-file-hint').textContent = window.STRINGS.hint_audio_formats;
@@ -605,5 +664,6 @@ if (typeof module !== 'undefined' && module.exports) {
     toggleGlossaryTerm,
     levelToBarHeight,
     glossarySelection,
+    recordingSyncAction,
   };
 }
