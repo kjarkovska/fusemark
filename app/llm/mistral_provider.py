@@ -8,7 +8,7 @@ from mistralai.client import Mistral
 from app.exceptions import LLMAuthError, LLMRateLimitError, LLMTransientError, LLMTruncatedError
 from app.glossary import load as load_glossary
 from app import prompts
-from app.llm._common import build_system_prompt
+from app.llm._common import build_system_prompt, is_transient_status, request_error
 
 logger = logging.getLogger(__name__)
 
@@ -44,13 +44,27 @@ def test_connection(key: str) -> None:
 
 
 def _handle_mistral_error(exc):
-    msg = str(exc).lower()
     code = getattr(exc, "status_code", None) or getattr(exc, "http_status_code", None)
-    if code == 429 or "rate limit" in msg or "429" in str(exc):
+
+    # With a real HTTP status, classify by it alone — the old substring checks
+    # ("429"/"401" anywhere in the message) could misfire on e.g. a request id.
+    if isinstance(code, int) and not isinstance(code, bool):
+        if code == 429:
+            raise LLMRateLimitError(str(exc)) from exc
+        if code == 401:
+            raise LLMAuthError("Invalid API key for Mistral. Check Settings → API Keys.") from exc
+        if is_transient_status(code):
+            raise LLMTransientError(str(exc)) from exc
+        raise request_error("Mistral", code, exc) from exc
+
+    # No status (network-level failure, or an SDK error without one): fall
+    # back to the message text.
+    msg = str(exc).lower()
+    if "rate limit" in msg:
         raise LLMRateLimitError(str(exc)) from exc
-    if code == 401 or "unauthorized" in msg or "invalid api key" in msg or "401" in str(exc):
+    if "unauthorized" in msg or "invalid api key" in msg:
         raise LLMAuthError("Invalid API key for Mistral. Check Settings → API Keys.") from exc
-    if (code is not None and code >= 500) or "timeout" in msg or "connection" in msg:
+    if "timeout" in msg or "timed out" in msg or "connection" in msg:
         raise LLMTransientError(str(exc)) from exc
     raise exc
 

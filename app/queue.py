@@ -90,6 +90,7 @@ def init_db():
             ("progress",        "ALTER TABLE jobs ADD COLUMN progress INTEGER"),
             ("eta",             "ALTER TABLE jobs ADD COLUMN eta INTEGER"),
             ("retry_count",     "ALTER TABLE jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0"),
+            ("next_attempt_at", "ALTER TABLE jobs ADD COLUMN next_attempt_at TEXT"),
         ]
         for col, sql in migrations:
             if col not in existing_cols:

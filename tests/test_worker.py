@@ -335,6 +335,95 @@ def test_llm_transient_error_causes_retry(mocks):
 
 
 # ------------------------------------------------------------------
+# Retry classification + backoff (#91)
+# ------------------------------------------------------------------
+
+def test_llm_request_error_fails_immediately_without_retry(mocks):
+    """A permanent rejection (400/404/...) can't succeed on retry."""
+    from app.exceptions import LLMRequestError
+
+    job = _make_job({"transcript": "text"})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["q"].get_job.return_value = job
+    mocks["generate"].side_effect = LLMRequestError("Anthropic could not find the AI model")
+
+    Worker()._process_next()
+
+    calls = mocks["q"].update_job.call_args_list
+    assert not any(c.kwargs.get("status") == "queued" for c in calls)
+    assert any(c.kwargs.get("status") == "error"
+               and "could not find the AI model" in c.kwargs.get("error_message", "")
+               for c in calls)
+
+
+@pytest.mark.parametrize("retries_so_far,expected_delay", [(0, 30), (1, 120), (2, 300), (3, 900), (4, 1800)])
+def test_retry_schedules_growing_delay(mocks, monkeypatch, retries_so_far, expected_delay):
+    from datetime import datetime, timezone
+    import app.worker as worker_mod
+
+    fixed_now = datetime(2026, 12, 4, 12, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(worker_mod, "_now", lambda: fixed_now)
+    job = _make_job({"transcript": "text", "retry_count": retries_so_far})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["generate"].side_effect = _RetryableError("overloaded")
+
+    Worker()._process_next()
+
+    requeue = next(c for c in mocks["q"].update_job.call_args_list if c.kwargs.get("status") == "queued")
+    due = datetime.fromisoformat(requeue.kwargs["next_attempt_at"])
+    assert (due - fixed_now).total_seconds() == expected_delay
+
+
+def test_retry_delays_cover_every_retry():
+    from app.worker import MAX_RETRIES, RETRY_DELAYS
+    assert len(RETRY_DELAYS) == MAX_RETRIES
+    assert list(RETRY_DELAYS) == sorted(RETRY_DELAYS)
+
+
+def test_job_waiting_for_retry_is_skipped(mocks):
+    """A job inside its backoff window must not be picked up — and must not
+    block other queued jobs."""
+    from datetime import datetime, timedelta, timezone
+    future = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+    waiting = _make_job({"id": "waiting", "transcript": "t", "retry_count": 1,
+                         "next_attempt_at": future, "created_at": "2026-01-01T09:00:00+00:00"})
+    fresh = _make_job({"id": "fresh", "transcript": "t", "created_at": "2026-01-01T10:00:00+00:00"})
+    mocks["q"].list_jobs.return_value = [waiting, fresh]
+    mocks["q"].get_job.return_value = fresh
+
+    Worker()._process_next(audio_track=False)
+
+    processed = {c.args[0] for c in mocks["q"].set_status.call_args_list}
+    assert processed == {"fresh"}
+
+
+def test_job_past_its_retry_time_is_picked_up(mocks):
+    from datetime import datetime, timedelta, timezone
+    past = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    job = _make_job({"transcript": "t", "retry_count": 2, "next_attempt_at": past})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["q"].get_job.return_value = job
+
+    Worker()._process_next(audio_track=False)
+
+    mocks["generate"].assert_called_once()
+
+
+def test_manual_retry_runs_immediately_despite_old_next_attempt_at():
+    """/jobs/<id>/retry resets retry_count to 0 — a stale next_attempt_at from
+    the automatic retries must not delay the user's explicit Retry."""
+    from datetime import datetime, timedelta, timezone
+    from app.worker import _is_due
+    future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    assert _is_due({"retry_count": 0, "next_attempt_at": future}) is True
+
+
+def test_unreadable_next_attempt_at_never_blocks_a_job():
+    from app.worker import _is_due
+    assert _is_due({"retry_count": 2, "next_attempt_at": "garbage"}) is True
+
+
+# ------------------------------------------------------------------
 # Custom note template (vault-stored) threading
 # ------------------------------------------------------------------
 

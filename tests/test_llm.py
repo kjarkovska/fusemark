@@ -394,7 +394,7 @@ def test_anthropic_server_error_raises_llm_transient_error():
 
     mock_client = MagicMock()
     mock_client.messages.create.side_effect = ant.APIStatusError(
-        message="internal server error", response=MagicMock(), body={}
+        message="internal server error", response=MagicMock(status_code=500), body={}
     )
     with patch("app.llm.anthropic_provider.keyring.get_password", return_value="key"), \
          patch("app.llm.anthropic_provider.load_glossary", return_value={}), \
@@ -509,7 +509,7 @@ def test_openai_server_error_raises_llm_transient_error():
 
     mock_client = MagicMock()
     mock_client.chat.completions.create.side_effect = oai.APIStatusError(
-        message="internal server error", response=MagicMock(), body={}
+        message="internal server error", response=MagicMock(status_code=500), body={}
     )
     with patch("app.llm.openai_provider.keyring.get_password", return_value="key"), \
          patch("app.llm.openai_provider.load_glossary", return_value={}), \
@@ -626,6 +626,89 @@ def test_mistral_connection_message_raises_llm_transient_error():
 
     with pytest.raises(LLMTransientError):
         _handle_mistral_error(exc)
+
+
+# ------------------------------------------------------------------
+# Retry classification by HTTP status (#91)
+# ------------------------------------------------------------------
+
+def _anthropic_generate_with_status(status):
+    import anthropic as ant
+    from app.llm.anthropic_provider import generate_notes
+
+    mock_client = MagicMock()
+    mock_client.messages.create.side_effect = ant.APIStatusError(
+        message=f"status {status}", response=MagicMock(status_code=status), body={}
+    )
+    with patch("app.llm.anthropic_provider.keyring.get_password", return_value="key"), \
+         patch("app.llm.anthropic_provider.load_glossary", return_value={}), \
+         patch("app.llm.anthropic_provider.anthropic.Anthropic", return_value=mock_client):
+        generate_notes("transcript", language="Czech")
+
+
+def _openai_generate_with_status(status):
+    import openai as oai
+    from app.llm.openai_provider import generate_notes
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = oai.APIStatusError(
+        message=f"status {status}", response=MagicMock(status_code=status), body={}
+    )
+    with patch("app.llm.openai_provider.keyring.get_password", return_value="key"), \
+         patch("app.llm.openai_provider.load_glossary", return_value={}), \
+         patch("app.llm.openai_provider.OpenAI", return_value=mock_client):
+        generate_notes("transcript", language="English")
+
+
+@pytest.mark.parametrize("call", [_anthropic_generate_with_status, _openai_generate_with_status])
+@pytest.mark.parametrize("status", [400, 403, 404, 413, 422])
+def test_permanent_4xx_raises_llm_request_error(call, status):
+    from app.exceptions import LLMRequestError
+    with pytest.raises(LLMRequestError):
+        call(status)
+
+
+@pytest.mark.parametrize("call", [_anthropic_generate_with_status, _openai_generate_with_status])
+@pytest.mark.parametrize("status", [408, 409, 500, 502, 503, 529])
+def test_transient_status_raises_llm_transient_error(call, status):
+    with pytest.raises(LLMTransientError):
+        call(status)
+
+
+def test_404_message_says_model_may_be_retired():
+    from app.exceptions import LLMRequestError
+    with pytest.raises(LLMRequestError, match="retired"):
+        _anthropic_generate_with_status(404)
+
+
+def test_mistral_permanent_4xx_raises_llm_request_error():
+    from app.exceptions import LLMRequestError
+    from app.llm.mistral_provider import _handle_mistral_error
+
+    exc = Exception("model not found")
+    exc.status_code = 404
+    with pytest.raises(LLMRequestError):
+        _handle_mistral_error(exc)
+
+
+def test_mistral_status_code_wins_over_message_text():
+    """A 500 whose body happens to contain '429' or '401' (e.g. in a request
+    id) is a transient server error, not a rate limit or bad key."""
+    from app.llm.mistral_provider import _handle_mistral_error
+
+    exc = Exception("internal error, request id 4291401")
+    exc.status_code = 500
+    with pytest.raises(LLMTransientError):
+        _handle_mistral_error(exc)
+
+
+@pytest.mark.parametrize("value,expected", [
+    (429, True), (408, True), (500, True), (529, True), (None, True), ("500", True),
+    (400, False), (401, False), (404, False), (413, False), (True, True),
+])
+def test_is_transient_status(value, expected):
+    from app.llm._common import is_transient_status
+    assert is_transient_status(value) is expected
 
 
 # ------------------------------------------------------------------
