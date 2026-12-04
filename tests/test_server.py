@@ -1448,6 +1448,57 @@ def test_settings_save_accepts_auto_delete(flask_client, tmp_path, monkeypatch):
     assert saved["max_recordings_gb"] == 3.0
 
 
+@pytest.mark.parametrize("payload", [
+    {"max_recordings_gb": "lots"},
+    {"max_recordings_gb": -1},
+    {"max_recordings_gb": "nan"},
+    {"output_device": "speakers"},
+    {"input_device": -3},
+])
+def test_settings_save_rejects_invalid_values_without_saving(flask_client, tmp_path, monkeypatch, payload):
+    """#100: bad input is a 400 with a message, and nothing is written."""
+    import app.config as cfg
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    cfg.save({**cfg.DEFAULTS, "setup_complete": True, "vault_path": "C:/vault"})
+    before = cfg.load()
+    r = flask_client.post("/settings/save",
+                          data=json.dumps({**payload, "vault_path": "C:/other"}),
+                          content_type="application/json")
+    assert r.status_code == 400
+    assert "Invalid setting" in r.get_json()["error"]
+    assert cfg.load() == before
+
+
+def test_wizard_complete_rejects_invalid_device(flask_client, tmp_path, monkeypatch):
+    import app.config as cfg
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    cfg.save({**cfg.DEFAULTS, "setup_complete": False})
+    r = flask_client.post("/wizard/complete",
+                          data=json.dumps({"output_device": "abc"}),
+                          content_type="application/json")
+    assert r.status_code == 400
+    assert cfg.load()["setup_complete"] is False
+
+
+def test_wizard_routes_hold_config_lock(flask_client, tmp_path, monkeypatch):
+    """#99: wizard writes go through cfg.lock(), like /settings/save."""
+    import contextlib
+    import app.config as cfg
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    cfg.save({**cfg.DEFAULTS})
+    entered = []
+
+    @contextlib.contextmanager
+    def _spy_lock():
+        entered.append(True)
+        yield
+
+    monkeypatch.setattr(cfg, "lock", _spy_lock)
+    flask_client.post("/wizard/complete", data=json.dumps({}), content_type="application/json")
+    flask_client.post("/wizard/reset")
+    assert len(entered) == 2
+
+
 def test_settings_save_accepts_check_updates(flask_client, tmp_path, monkeypatch):
     import app.config as cfg
     monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))

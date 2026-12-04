@@ -1,5 +1,8 @@
 import json
 import os
+
+import pytest
+
 import app.config as cfg
 
 
@@ -42,9 +45,22 @@ def test_user_values_override_defaults(tmp_path, monkeypatch):
         json.dumps({"whisper_model": "large-v3", "log_level": "INFO"}), encoding="utf-8"
     )
     result = cfg.load()
-    # "large-v3" is silently upgraded to "large-v3-turbo" (P1 migration)
-    assert result["whisper_model"] == "large-v3-turbo"
+    # #94: "large-v3" is a real Settings choice and must not be rewritten.
+    assert result["whisper_model"] == "large-v3"
     assert result["log_level"] == "INFO"
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, None), ("", None), ("null", None), (0, 0), ("3", 3), (12, 12),
+])
+def test_parse_device_index_valid(value, expected):
+    assert cfg.parse_device_index(value) == expected
+
+
+@pytest.mark.parametrize("value", ["abc", "1.5", -1, "-2", True, [1], {"a": 1}])
+def test_parse_device_index_rejects_junk(value):
+    with pytest.raises((ValueError, TypeError)):
+        cfg.parse_device_index(value)
 
 
 def test_non_large_v3_model_not_upgraded(tmp_path, monkeypatch):

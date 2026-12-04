@@ -347,7 +347,7 @@
           showMsg(window.STRINGS.msg_saved);
         }
       } else {
-        showMsg(window.STRINGS.msg_error_prefix + JSON.stringify(data));
+        showMsg(window.STRINGS.msg_error_prefix + (data.error || JSON.stringify(data)));
       }
     }
 

@@ -14,14 +14,26 @@ bp = Blueprint("settings_api", __name__)
 @bp.route("/settings/save", methods=["POST"])
 def route_settings_save():
     data = request.get_json(silent=True) or {}
+
+    # Validate numeric fields before touching the config, so bad input is a
+    # clear 400 instead of an unhandled 500 with nothing saved (#100).
+    try:
+        devices = {key: cfg.parse_device_index(data.get(key))
+                   for key in ("output_device", "input_device")}
+        max_gb = None
+        if "max_recordings_gb" in data:
+            max_gb = float(data["max_recordings_gb"])
+            if not (max_gb >= 0) or max_gb == float("inf"):  # also rejects NaN
+                raise ValueError("max_recordings_gb must be 0 or more")
+    except (TypeError, ValueError) as exc:
+        return jsonify({"ok": False, "error": f"Invalid setting: {exc}"}), 400
+
     with cfg.lock():
         config = cfg.load()
         for key in ("vault_path", "whisper_model", "log_level", "default_template", "llm_provider", "ui_language"):
             if key in data:
                 config[key] = data[key]
-        for key in ("output_device", "input_device"):
-            val = data.get(key)
-            config[key] = int(val) if val not in (None, "", "null") else None
+        config.update(devices)
         lang_code = data.get("language")
         if lang_code:
             config["language"] = lang_code
@@ -30,8 +42,8 @@ def route_settings_save():
                 config["language_name"] = lang_entry["name"]
         if "auto_delete_recordings" in data:
             config["auto_delete_recordings"] = bool(data["auto_delete_recordings"])
-        if "max_recordings_gb" in data:
-            config["max_recordings_gb"] = float(data["max_recordings_gb"])
+        if max_gb is not None:
+            config["max_recordings_gb"] = max_gb
         if "check_updates" in data:
             config["check_updates"] = bool(data["check_updates"])
         if "glossary_suggestions" in data:
