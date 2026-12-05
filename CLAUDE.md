@@ -10,7 +10,7 @@ Audio never leaves the machine. Recording and processing are fully decoupled so 
 
 ## Current Status
 
-**v1.1.0 — tagged and released (2026-08-03); 2026-12-04 review fixes + #45 jobs-panel work merged on main (unreleased, milestone v1.2). Tests: 682 passed, 1 opt-in skipped.**
+**v1.1.0 — tagged and released (2026-08-03); 2026-12-04 review fixes + #45 jobs-panel work merged on main (unreleased, milestone v1.2). Tests: 684 passed, 1 opt-in skipped.**
 
 Release build fixes: `app/main.py`, `app/server.py`, `app/tray.py`, `app/prompts.py` all updated to resolve asset/template/prompt-defaults paths from `sys._MEIPASS` when frozen (PyInstaller onedir); previously `__file__`-based paths pointed back at the source tree and caused `FileNotFoundError` on first launch of the packaged exe.
 
