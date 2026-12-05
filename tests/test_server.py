@@ -1988,3 +1988,19 @@ def test_job_retry_clears_error_code(flask_client):
     assert flask_client.post(f"/jobs/{job_id}/retry").status_code == 200
     job = q.get_job(job_id)
     assert job["error_code"] is None and job["error_message"] is None
+
+
+def test_jobs_list_has_audio_only_when_a_recording_is_on_disk(flask_client, tmp_path):
+    rec = tmp_path / "rec.mp3"
+    rec.write_bytes(b"x")
+    with_audio = q.create_job(label="recorded")
+    q.update_job(with_audio, status="done", audio_path=str(rec))
+    imported = q.create_job(label="imported")
+    q.update_job(imported, status="done", transcript="t")
+    gone = q.create_job(label="auto-deleted")
+    q.update_job(gone, status="done", audio_path=str(tmp_path / "deleted.mp3"))
+
+    jobs = {j["id"]: j for j in flask_client.get("/jobs").get_json()}
+    assert jobs[with_audio]["has_audio"] is True
+    assert jobs[imported]["has_audio"] is False
+    assert jobs[gone]["has_audio"] is False

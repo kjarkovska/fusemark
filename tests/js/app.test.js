@@ -252,3 +252,31 @@ test('formatWait rounds to seconds under a minute and minutes above', () => {
   assert.equal(app.formatWait(0.2), '1 s');
   assert.equal(app.formatWait(119), '2 min');
 });
+
+// ------------------------------------------------------------------
+// Collapsible cards + audio question (#45 follow-up)
+// ------------------------------------------------------------------
+
+Object.assign(window.STRINGS, {hint_terms: 'glossary: {n}', hint_audio: 'recording'});
+
+test('done cards start collapsed, error cards expanded, active cards always expanded', () => {
+  assert.equal(app.isJobExpanded({id: 'a', status: 'done'}), false);
+  assert.equal(app.isJobExpanded({id: 'b', status: 'error'}), true);
+  assert.equal(app.isJobExpanded({id: 'c', status: 'transcribing'}), true);
+  assert.equal(app.isJobExpanded({id: 'd', status: 'queued'}), true);
+});
+
+test('the audio question needs a recording that is still on disk', () => {
+  const done = {status: 'done', keep_audio: null};
+  assert.equal(app.needsAudioDecision({...done, has_audio: true}), true);
+  assert.equal(app.needsAudioDecision({...done, has_audio: false}), false);   // imported transcript / auto-deleted
+  assert.equal(app.needsAudioDecision({...done, has_audio: true, keep_audio: 1}), false);
+  assert.equal(app.needsAudioDecision({status: 'error', keep_audio: null, has_audio: true}), false);
+});
+
+test('collapsedHint lists what a collapsed card is waiting for', () => {
+  const terms = JSON.stringify([{canonical: 'Jira'}, {canonical: 'SAP'}]);
+  assert.equal(app.collapsedHint({status: 'done', glossary_terms: terms, keep_audio: null, has_audio: true}),
+               'glossary: 2 · recording');
+  assert.equal(app.collapsedHint({status: 'done', glossary_terms: null, keep_audio: 1, has_audio: true}), '');
+});

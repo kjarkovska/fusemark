@@ -90,6 +90,9 @@ def route_jobs():
     for job in jobs:
         audio = job.get("audio_path") or job.get("recording_path")
         job["audio_exists"] = not audio or os.path.exists(audio)
+        # audio_exists is also true when a job never had audio (the Retry
+        # button relies on that); has_audio means "a recording is on disk now".
+        job["has_audio"] = bool(audio) and os.path.exists(audio)
         job["note_exists"] = bool(job.get("output_note_path")) and os.path.exists(job["output_note_path"])
         job["transcript_exists"] = bool(job.get("transcript_path")) and os.path.exists(job["transcript_path"])
     return jsonify(jobs)

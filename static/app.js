@@ -12,6 +12,10 @@ const METER_BARS = 14;
 // outside the DOM because refreshJobs() rebuilds #jobs-list from scratch
 // every 3s, which would otherwise wipe out checkbox state on every poll.
 let glossarySelection = {};
+// Finished cards the user expanded/collapsed, by job id → bool. Survives the
+// 3 s re-render so a card doesn't snap shut while in use; resets on reload.
+let jobExpanded = {};
+let lastJobs = [];
 
 // ------------------------------------------------------------------
 // Recording
@@ -263,6 +267,7 @@ async function refreshJobs() {
     return;
   }
 
+  lastJobs = jobs;
   el.innerHTML = jobs.map(renderJob).join('');
   updateRecordingsSize();
 }
@@ -326,6 +331,36 @@ function retryInfo(job, nowMs = Date.now()) {
     : fill(S.msg_retrying_now, '');
 }
 
+// Finished cards collapse to name + date + status. Error cards start
+// expanded (the fix button must not be missed); done cards start collapsed.
+function isJobExpanded(job) {
+  if (job.status !== 'done' && job.status !== 'error') return true;
+  return job.id in jobExpanded ? jobExpanded[job.id] : job.status === 'error';
+}
+
+function toggleJob(jobId, currentlyExpanded) {
+  jobExpanded[jobId] = !currentlyExpanded;
+  // Re-render from the last poll so the toggle is instant.
+  const el = document.getElementById('jobs-list');
+  if (el && lastJobs.length) el.innerHTML = lastJobs.map(renderJob).join('');
+}
+
+// Whether the "keep / delete recording" question applies: only a finished
+// job whose recording is still on disk and that nobody has decided about.
+function needsAudioDecision(job) {
+  return job.status === 'done' && job.keep_audio === null && !!job.has_audio;
+}
+
+// What a collapsed card is hiding that needs the user: "glossary: 3 · recording".
+function collapsedHint(job) {
+  const S = window.STRINGS;
+  const parts = [];
+  const terms = job.status === 'done' ? parseGlossaryTerms(job.glossary_terms).length : 0;
+  if (terms) parts.push(S.hint_terms.replace('{n}', terms));
+  if (needsAudioDecision(job)) parts.push(S.hint_audio);
+  return parts.join(' · ');
+}
+
 function renderJob(job) {
   const date = formatLocalDate(job.created_at);
   const progress = progressFromJob(job);
@@ -335,8 +370,10 @@ function renderJob(job) {
 
   const pill = `<span class="job-status status-${job.status}">${statusLabel(job.status)}</span>`;
 
-  const deleteBtn = isDeletable
-    ? `<button class="btn-delete" onclick="deleteJob('${job.id}')" title="${window.STRINGS.btn_delete}">&#10005;</button>`
+  const expanded = isJobExpanded(job);
+  const hint = isDeletable && !expanded ? collapsedHint(job) : '';
+  const toggle = isDeletable
+    ? `<button class="btn-expand" onclick="event.stopPropagation(); toggleJob('${job.id}', ${expanded})" aria-expanded="${expanded}" title="${window.STRINGS.btn_expand_job}">${expanded ? '&#9662;' : '&#9656;'}</button>`
     : '';
 
   const retryDisabled = isError && !job.audio_exists ? ' disabled title="Recording deleted"' : '';
@@ -344,7 +381,7 @@ function renderJob(job) {
     ? `<button class="btn-secondary btn-retry" onclick="retryJob('${job.id}')"${retryDisabled}>${window.STRINGS.btn_retry}</button>`
     : '';
 
-  // done/error: header-row with pill+X on right; active: header-row pill only; queued: stacked
+  // done/error: clickable header-row with pill + expand toggle; active: header-row pill only; queued: stacked
   const header = (isActive)
     ? `<div class="job-header-row">
          <div>
@@ -354,12 +391,12 @@ function renderJob(job) {
          ${pill}
        </div>`
     : isDeletable
-    ? `<div class="job-header-row">
+    ? `<div class="job-header-row job-header-toggle${expanded ? '' : ' job-header-collapsed'}" onclick="toggleJob('${job.id}', ${expanded})">
          <div>
            <div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
-           <div class="job-date">${date}</div>
+           <div class="job-date">${date}${hint ? ` <span class="job-hint">· ${esc(hint)}</span>` : ''}</div>
          </div>
-         <div style="display:flex;align-items:center;gap:6px">${pill}${deleteBtn}</div>
+         <div style="display:flex;align-items:center;gap:6px">${pill}${toggle}</div>
        </div>`
     : `<div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
        <div class="job-date">${date}</div>
@@ -413,15 +450,21 @@ function renderJob(job) {
        </div>`
     : '';
 
-  const audioDecision = (job.status === 'done' && job.keep_audio === null)
+  const audioDecision = needsAudioDecision(job)
     ? `<div class="job-audio">
-         ${window.STRINGS.label_audio}
-         <button class="btn-secondary" onclick="audioDecision('${job.id}', true)">${window.STRINGS.btn_archive_audio}</button>
-         <button class="btn-secondary" onclick="audioDecision('${job.id}', false)">${window.STRINGS.btn_delete_audio}</button>
+         <button class="btn-secondary" onclick="audioDecision('${job.id}', true)" title="${esc(window.STRINGS.title_keep_audio)}">${window.STRINGS.btn_archive_audio}</button>
+         <button class="btn-secondary" onclick="audioDecision('${job.id}', false)" title="${esc(window.STRINGS.title_delete_audio)}">${window.STRINGS.btn_delete_audio}</button>
        </div>`
     : '';
 
   const glossarySuggestions = renderGlossarySuggestions(job);
+
+  if (!expanded) {
+    return `
+    <div class="job job-collapsed">
+      ${header}
+    </div>`;
+  }
 
   return `
     <div class="job">
@@ -544,11 +587,6 @@ async function audioDecision(jobId, keep) {
 
 async function clearCompleted() {
   await fetch('/jobs', {method: 'DELETE'});
-  refreshJobs();
-}
-
-async function deleteJob(jobId) {
-  await fetch(`/jobs/${jobId}`, {method: 'DELETE'});
   refreshJobs();
 }
 
@@ -756,6 +794,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     esc,
     errorInfo,
+    isJobExpanded,
+    needsAudioDecision,
+    collapsedHint,
     retryInfo,
     formatWait,
     JOB_MAX_RETRIES,
