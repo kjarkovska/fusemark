@@ -253,3 +253,22 @@ def test_generate_notes_migration_backfills_existing_rows(tmp_path, monkeypatch)
 def test_new_jobs_have_no_meeting_language_override(db_path):
     job_id = q.create_job(label="x")
     assert q.get_job(job_id)["meeting_language"] is None
+
+
+def test_tests_never_touch_the_real_data_dir():
+    """Guard for conftest._isolate_user_data."""
+    import os
+    import app.config as cfg
+    real = os.path.join(os.environ.get("APPDATA", ""), "FuseMark")
+    real_models = os.path.join(os.environ.get("LOCALAPPDATA", ""), "FuseMark")
+    for path in (q.DB_PATH, cfg.CONFIG_PATH, cfg.DATA_DIR):
+        assert not os.path.normcase(path).startswith(os.path.normcase(real))
+    assert not os.path.normcase(cfg.DEFAULTS["whisper_model_dir"]).startswith(os.path.normcase(real_models))
+
+
+def test_tests_never_touch_the_real_keyring():
+    """Guard for conftest._isolate_user_data's in-memory keyring."""
+    import keyring
+    keyring.set_password("FuseMark-Test", "api_key", "x")
+    assert keyring.get_password("FuseMark-Test", "api_key") == "x"
+    assert keyring.get_password("FuseMark-Anthropic", "api_key") is None
