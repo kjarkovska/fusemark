@@ -248,3 +248,8 @@ def test_generate_notes_migration_backfills_existing_rows(tmp_path, monkeypatch)
         con.execute("INSERT INTO jobs (id, created_at, status, updated_at) VALUES ('old', 'x', 'done', 'x')")
     q.init_db()
     assert q.get_job("old")["generate_notes"] == 1
+
+
+def test_new_jobs_have_no_meeting_language_override(db_path):
+    job_id = q.create_job(label="x")
+    assert q.get_job(job_id)["meeting_language"] is None

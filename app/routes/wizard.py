@@ -141,6 +141,10 @@ def wizard_complete():
                 config[field] = data[field]
         if "generate_notes_default" in data:
             config["generate_notes_default"] = bool(data["generate_notes_default"])
+        lang_code = data.get("language")
+        if lang_code and cfg.language_code_valid(lang_code):
+            config["language"] = lang_code
+            config["language_name"] = cfg.language_name(lang_code)
         config.update(devices)
         config["setup_complete"] = True
         cfg.save(config)

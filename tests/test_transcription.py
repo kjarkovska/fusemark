@@ -288,3 +288,18 @@ def test_transcription_dispatcher_return_type_annotated():
     from app.transcription import transcribe
     hints = inspect.get_annotations(transcribe)
     assert hints.get("return") == str
+
+
+def test_dispatcher_per_meeting_language_overrides_config(tmp_path):
+    audio = tmp_path / "audio.mp3"
+    audio.write_bytes(b"fake")
+
+    from app.transcription import transcribe
+
+    with patch("app.transcription.cfg") as mock_cfg, \
+         patch("app.transcription.build_whisper_prompt", return_value=""), \
+         patch("app.transcription.local.transcribe_local", return_value="") as mock_local:
+        mock_cfg.load.return_value = {"transcription_provider": "whisper_local", "language": "cs"}
+        transcribe(str(audio), language="en")
+
+    assert mock_local.call_args.args[1] == "en"

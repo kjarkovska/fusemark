@@ -180,6 +180,16 @@
       <h2>{{ t.wizard_model_heading }}</h2>
       <p>{{ t.wizard_model_body }}</p>
 
+      <div class="field">
+        <label>{{ t.label_meeting_language }}</label>
+        <select id="wizard-language">
+          {% for l in languages %}
+          <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+          {% endfor %}
+        </select>
+        <p class="field-hint">{{ t.hint_meeting_language }}</p>
+      </div>
+
       <div class="wizard-model-option selected" id="wizard-model-large-v3-turbo" onclick="selectModel('large-v3-turbo')">
         <div class="wizard-model-name">
           large-v3-turbo
@@ -534,6 +544,7 @@
           vault_path: vaultPath,
           llm_skipped: llmSkipped,
           generate_notes_default: !transcriptOnly(),
+          language: document.getElementById('wizard-language').value,
         }),
       });
       const data = await res.json();
