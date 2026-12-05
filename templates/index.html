@@ -64,20 +64,26 @@
             </div>
             {% endif %}
           </div>
-          <div class="notes-toggle-row">
-            <label class="lang-picker">{{ t.label_meeting_language }}
+          <div class="field-row">
+            <div class="field-group">
+              <label class="field-label" for="meeting-language">{{ t.label_meeting_language }}</label>
               <select id="meeting-language">
                 {% for l in languages %}
                 <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
                 {% endfor %}
               </select>
-            </label>
-            <label class="notes-toggle">
-              <input type="checkbox" id="generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
-                     onchange="updateNotesFields('')">
-              {{ t.label_generate_notes }}
-            </label>
-            <span class="stays-local-hint" id="stays-local">{{ t.hint_stays_local }}</span>
+            </div>
+            <div class="field-group notes-toggle-cell">
+              <label class="notes-toggle">
+                <input type="checkbox" id="generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                       onchange="updateNotesFields('')">
+                {{ t.label_generate_notes }}
+              </label>
+            </div>
+          </div>
+          <div class="field-row stays-local-row">
+            <div class="field-group"></div>
+            <div class="field-group"><span class="stays-local-hint" id="stays-local">{{ t.hint_stays_local }}</span></div>
           </div>
         </div>
 
@@ -271,20 +277,26 @@
             </select>
           </div>
         </div>
-        <div class="notes-toggle-row">
-          <label class="lang-picker">{{ t.label_meeting_language }}
-              <select id="audio-meeting-language">
-                {% for l in languages %}
-                <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
-                {% endfor %}
-              </select>
-            </label>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="audio-meeting-language">{{ t.label_meeting_language }}</label>
+            <select id="audio-meeting-language">
+              {% for l in languages %}
+              <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field-group notes-toggle-cell">
             <label class="notes-toggle">
-            <input type="checkbox" id="audio-generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
-                   onchange="updateNotesFields('audio-')">
-            {{ t.label_generate_notes }}
-          </label>
-          <span class="stays-local-hint" id="audio-stays-local">{{ t.hint_stays_local }}</span>
+              <input type="checkbox" id="audio-generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                     onchange="updateNotesFields('audio-')">
+              {{ t.label_generate_notes }}
+            </label>
+          </div>
+        </div>
+        <div class="field-row stays-local-row">
+          <div class="field-group"></div>
+          <div class="field-group"><span class="stays-local-hint" id="audio-stays-local">{{ t.hint_stays_local }}</span></div>
         </div>
         <div class="field-group">
           <label class="field-label">{{ t.label_audio_file }}</label>

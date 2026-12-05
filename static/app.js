@@ -396,7 +396,9 @@ function updateNotesFields(prefix) {
   const fields = document.getElementById(prefix ? 'audio-notes-fields' : 'notes-fields');
   if (fields) fields.classList.toggle('notes-fields-off', !box.checked);
   const hint = document.getElementById(`${prefix}stays-local`);
-  if (hint) hint.style.display = box.checked ? 'none' : '';
+  // Hide the hint's whole row so a ticked box leaves no gap (#116 layout).
+  const hintRow = hint && (hint.closest('.stays-local-row') || hint);
+  if (hintRow) hintRow.style.display = box.checked ? 'none' : '';
 }
 
 async function generateNotes(jobId) {

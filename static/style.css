@@ -498,28 +498,23 @@ body:has(#recorder.is-recording) .left-panel {
   min-width: 0;
 }
 
-/* "Generate AI notes" per-meeting checkbox (#82) */
-.notes-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+/* Meeting language + "Generate AI notes" row (#82, #116): same two-column
+   field-row as Folder/Template. The checkbox cell sits at the bottom of its
+   column and its label has the select's exact box height (same font size,
+   padding and a transparent border), so the checkbox is centred on the
+   select whatever the label/font metrics. */
+.notes-toggle-cell { justify-content: flex-end; }
 .notes-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: var(--t-13);
+  padding: 8px 0;
+  border: 1px solid transparent;
   cursor: pointer;
 }
 .notes-toggle input { width: auto; margin: 0; }
-.lang-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--t-13);
-}
-.lang-picker select { width: auto; }
+.stays-local-row { margin-top: -8px; }
 .stays-local-hint { font-size: var(--t-11); color: var(--muted); }
 .notes-fields-off { opacity: 0.45; }
 .notes-fields-off select { pointer-events: none; }
