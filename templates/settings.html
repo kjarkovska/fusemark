@@ -173,6 +173,7 @@
         <!-- LLM -->
         <section data-section="llm" class="settings-section">
           <div class="group-heading">{{ t.group_llm_transcription }}</div>
+          <div class="settings-grid">
           <div class="field">
             <label>{{ t.label_output_mode }}</label>
             <select id="generate_notes_default" onchange="updateOutputMode()">
@@ -190,23 +191,34 @@
             </select>
           </div>
           <div class="field">
-            <label>{{ t.label_meeting_language }}</label>
+            <div class="label-with-tip">
+              <label for="language">{{ t.label_meeting_language }}</label>
+              <span class="info-tip" tabindex="0" role="button" aria-label="{{ t.hint_meeting_language }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span class="info-tip-text" role="tooltip">{{ t.hint_meeting_language }}</span>
+              </span>
+            </div>
             <select id="language">
               {% for l in languages %}
               <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
               {% endfor %}
             </select>
-            <span class="field-hint">{{ t.hint_meeting_language }}</span>
           </div>
           <div class="field notes-only">
-            <label>{{ t.label_notes_language }}</label>
+            <div class="label-with-tip">
+              <label for="notes_language">{{ t.label_notes_language }}</label>
+              <span class="info-tip" tabindex="0" role="button" aria-label="{{ t.hint_notes_language }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span class="info-tip-text" role="tooltip">{{ t.hint_notes_language }}</span>
+              </span>
+            </div>
             <select id="notes_language">
               <option value="same">{{ t.opt_same_as_meeting }}</option>
               {% for l in languages if l.code != 'auto' %}
               <option value="{{ l.code }}" {% if config.notes_language == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
               {% endfor %}
             </select>
-            <span class="field-hint">{{ t.hint_notes_language }}</span>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_whisper_model }}</div>
           <input type="hidden" id="whisper_model" value="{{ config.whisper_model }}">
@@ -330,6 +342,12 @@
 
     // "Transcript only" folds away the AI provider, template and API keys —
     // hidden, not removed, so switching back keeps everything (#82).
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.activeElement?.classList.contains('info-tip')) {
+        document.activeElement.blur();
+      }
+    });
+
     function updateOutputMode() {
       const notes = document.getElementById('generate_notes_default').value === '1';
       document.querySelectorAll('.notes-only').forEach(el => { el.style.display = notes ? '' : 'none'; });
