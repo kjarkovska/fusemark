@@ -86,11 +86,13 @@
             </label>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_ui_language }}</div>
+          <div class="settings-grid">
           <div class="field">
             <select id="ui_language">
               <option value="en" {% if config.ui_language == 'en' %}selected{% endif %}>{{ t.opt_lang_en }}</option>
               <option value="cs" {% if config.ui_language == 'cs' %}selected{% endif %}>{{ t.opt_lang_cs }}</option>
             </select>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.wizard_group_setup }}</div>
           <div class="field">
