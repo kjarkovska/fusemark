@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
+from app import error_codes
 from app import queue as q
 from app import config as cfg
 from app.exceptions import ModelNotReadyError, LLMRateLimitError, LLMTransientError
@@ -100,13 +101,15 @@ class Worker:
             try:
                 self._transcribe(job_id, job)
             except ModelNotReadyError as exc:
-                q.update_job(job_id, status="error", error_message=str(exc))
+                q.update_job(job_id, status="error", error_message=str(exc),
+                             error_code=error_codes.MODEL_MISSING)
                 logger.error("Job %s model not ready: %s", job_id, exc)
                 if self.on_tooltip:
                     self.on_tooltip("FuseMark")
                 return
             except Exception as exc:
-                q.update_job(job_id, status="error", error_message=f"Transcription failed: {exc}")
+                q.update_job(job_id, status="error", error_message=f"Transcription failed: {exc}",
+                             error_code=error_codes.TRANSCRIPTION_FAILED)
                 logger.error("Job %s transcription error: %s", job_id, exc)
                 if self.on_tooltip:
                     self.on_tooltip("FuseMark")
@@ -117,7 +120,8 @@ class Worker:
             # nothing. Don't pay for an LLM call that would invent a note from
             # the label alone (#93) — stop here and keep the audio.
             if not (job.get("transcript") or "").strip():
-                q.update_job(job_id, status="error", error_message=NO_SPEECH_MESSAGE)
+                q.update_job(job_id, status="error", error_message=NO_SPEECH_MESSAGE,
+                             error_code=error_codes.NO_SPEECH)
                 logger.warning("Job %s: no speech detected — skipping note generation", job_id)
                 if self.on_tooltip:
                     self.on_tooltip("FuseMark")
@@ -137,17 +141,21 @@ class Worker:
                     retry_count=retries + 1,
                     next_attempt_at=(_now() + timedelta(seconds=delay)).isoformat(),
                     error_message=str(exc),
+                    error_code=exc.error_code,
                 )
                 logger.warning("Job %s will retry in %ss (%s/%s): %s",
                                job_id, delay, retries + 1, MAX_RETRIES, exc)
             else:
-                q.update_job(job_id, status="error", error_message=f"Generation failed after {MAX_RETRIES} retries: {exc}")
+                q.update_job(job_id, status="error",
+                             error_message=f"Generation failed after {MAX_RETRIES} retries: {exc}",
+                             error_code=exc.error_code)
                 logger.error("Job %s exceeded max retries: %s", job_id, exc)
             if self.on_tooltip:
                 self.on_tooltip("FuseMark")
             return
         except Exception as exc:
-            q.update_job(job_id, status="error", error_message=f"Generation failed: {exc}")
+            q.update_job(job_id, status="error", error_message=f"Generation failed: {exc}",
+                         error_code=error_codes.for_exception(exc))
             logger.error("Job %s generation error: %s", job_id, exc)
             if self.on_tooltip:
                 self.on_tooltip("FuseMark")
@@ -184,7 +192,8 @@ class Worker:
         config = self._config_loader()
         vault_path = config.get("vault_path", "")
         if not vault_path:
-            raise _RetryableError("vault_path not set — configure it in Settings")
+            raise _RetryableError("vault_path not set — configure it in Settings",
+                                  error_code=error_codes.VAULT_MISSING)
 
         transcript = job.get("transcript") or ""
         date_str = job.get("meeting_date", "") or ""
@@ -211,7 +220,7 @@ class Worker:
                 template_instructions=template_instructions,
             )
         except (LLMRateLimitError, LLMTransientError) as exc:
-            raise _RetryableError(str(exc)) from exc
+            raise _RetryableError(str(exc), error_code=error_codes.LLM_UNAVAILABLE) from exc
 
         out_path = save_note(
             note, job.get("label", ""), job.get("folder", "Other"), vault_path, date_str=date_str,
@@ -247,6 +256,10 @@ class Worker:
 
 class _RetryableError(Exception):
     """Raised when a generation step fails but should be retried automatically."""
+
+    def __init__(self, message="", error_code=error_codes.LLM_UNAVAILABLE):
+        super().__init__(message)
+        self.error_code = error_code
 
 
 # Wait before retry N (1-based). Long enough to ride out a provider overload

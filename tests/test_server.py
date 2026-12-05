@@ -1825,6 +1825,7 @@ _EXPECTED_ROUTES = {
     ("/jobs/<job_id>/audio", ("POST",)),
     ("/jobs/<job_id>/context", ("POST",)),
     ("/jobs/<job_id>/glossary", ("POST",)),
+    ("/jobs/<job_id>/open", ("POST",)),  # added after the split (#45)
     ("/jobs/<job_id>/retry", ("POST",)),
     ("/level", ("GET",)),
     ("/open-glossary", ("POST",)),
@@ -1919,3 +1920,71 @@ def test_host_guard_covers_every_blueprint(flask_client, path, blueprint):
     route per blueprint, spoofed Host header."""
     r = flask_client.get(path, headers={"Host": "evil.com"})
     assert r.status_code == 403
+
+
+# ------------------------------------------------------------------
+# /jobs/<id>/open — open note / transcript (#45)
+# ------------------------------------------------------------------
+
+def _job_with_files(tmp_vault, note=True, transcript=True):
+    import os
+    note_path = os.path.join(str(tmp_vault), "Other", "2026-12-05 Sync.md")
+    tr_path = os.path.join(str(tmp_vault), "FuseMark", "Transcripts", "2026-12-05 Sync.md")
+    for p, make in ((note_path, note), (tr_path, transcript)):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if make:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("# x")
+    job_id = q.create_job(label="Sync")
+    q.update_job(job_id, status="done", output_note_path=note_path, transcript_path=tr_path)
+    return job_id, note_path, tr_path
+
+
+@pytest.mark.parametrize("what,index", [("note", 1), ("transcript", 2)])
+def test_job_open_opens_the_stored_file(flask_client, tmp_vault, what, index):
+    created = _job_with_files(tmp_vault)
+    with patch("app.notes.open_in_notes_app") as mock_open:
+        r = flask_client.post(f"/jobs/{created[0]}/open", json={"what": what})
+    assert r.status_code == 200
+    mock_open.assert_called_once_with(created[index], str(tmp_vault))
+
+
+def test_job_open_missing_file_returns_file_missing(flask_client, tmp_vault):
+    job_id, _, _ = _job_with_files(tmp_vault, note=False)
+    with patch("app.notes.open_in_notes_app") as mock_open:
+        r = flask_client.post(f"/jobs/{job_id}/open", json={"what": "note"})
+    assert r.status_code == 404
+    assert r.get_json()["error"] == "file_missing"
+    mock_open.assert_not_called()
+
+
+def test_job_open_refuses_a_path_outside_the_vault(flask_client, tmp_vault, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("not_the_vault") / "elsewhere.md"
+    outside.write_text("x", encoding="utf-8")
+    job_id = q.create_job(label="x")
+    q.update_job(job_id, status="done", output_note_path=str(outside))
+    with patch("app.notes.open_in_notes_app") as mock_open:
+        r = flask_client.post(f"/jobs/{job_id}/open", json={"what": "note"})
+    assert r.status_code == 403
+    mock_open.assert_not_called()
+
+
+def test_job_open_rejects_unknown_target_and_job(flask_client, tmp_vault):
+    job_id, _, _ = _job_with_files(tmp_vault)
+    assert flask_client.post(f"/jobs/{job_id}/open", json={"what": "audio"}).status_code == 400
+    assert flask_client.post("/jobs/nope/open", json={"what": "note"}).status_code == 404
+
+
+def test_jobs_list_reports_whether_result_files_exist(flask_client, tmp_vault):
+    job_id, _, _ = _job_with_files(tmp_vault, note=False)
+    job = next(j for j in flask_client.get("/jobs").get_json() if j["id"] == job_id)
+    assert job["note_exists"] is False
+    assert job["transcript_exists"] is True
+
+
+def test_job_retry_clears_error_code(flask_client):
+    job_id = q.create_job(label="x")
+    q.update_job(job_id, status="error", transcript="t", error_message="boom", error_code="unknown")
+    assert flask_client.post(f"/jobs/{job_id}/retry").status_code == 200
+    job = q.get_job(job_id)
+    assert job["error_code"] is None and job["error_message"] is None

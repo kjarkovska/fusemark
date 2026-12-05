@@ -90,6 +90,8 @@ def route_jobs():
     for job in jobs:
         audio = job.get("audio_path") or job.get("recording_path")
         job["audio_exists"] = not audio or os.path.exists(audio)
+        job["note_exists"] = bool(job.get("output_note_path")) and os.path.exists(job["output_note_path"])
+        job["transcript_exists"] = bool(job.get("transcript_path")) and os.path.exists(job["transcript_path"])
     return jsonify(jobs)
 
 
@@ -127,7 +129,41 @@ def route_job_retry(job_id):
                                          "(is ffmpeg installed?). The audio is kept — try again "
                                          "after fixing the cause."}), 409
 
-    q.update_job(job_id, status="queued", error_message=None, retry_count=0)
+    q.update_job(job_id, status="queued", error_message=None, error_code=None, retry_count=0)
+    return jsonify({"ok": True})
+
+
+_OPENABLE = {"note": "output_note_path", "transcript": "transcript_path"}
+
+
+@bp.route("/jobs/<job_id>/open", methods=["POST"])
+def route_job_open(job_id):
+    """Open a job's note or transcript in the notes app (#45).
+
+    body {"what": "note" | "transcript"}. Only the path FuseMark stored for
+    the job is opened, and only if it is still inside the configured vault.
+    """
+    from app.notes import is_inside_vault, open_in_notes_app
+
+    job = q.get_job(job_id)
+    if job is None:
+        return jsonify({"error": "Job not found"}), 404
+    data = request.get_json(silent=True) or {}
+    column = _OPENABLE.get(data.get("what"))
+    if column is None:
+        return jsonify({"error": "what must be 'note' or 'transcript'"}), 400
+
+    path = job.get(column)
+    if not path or not os.path.exists(path):
+        return jsonify({"error": "file_missing"}), 404
+    vault_path = cfg.load().get("vault_path", "")
+    if not is_inside_vault(path, vault_path):
+        return jsonify({"error": "outside_vault"}), 403
+    try:
+        open_in_notes_app(path, vault_path)
+    except OSError as exc:
+        logger.error("Could not open %s for job %s: %s", column, job_id, exc)
+        return jsonify({"error": "open_failed"}), 500
     return jsonify({"ok": True})
 
 

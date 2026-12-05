@@ -267,6 +267,65 @@ async function refreshJobs() {
   updateRecordingsSize();
 }
 
+// Keep in sync with app/worker.py MAX_RETRIES (checked by tests/test_worker.py).
+const JOB_MAX_RETRIES = 5;
+
+// error_code → [string key, settings tab to fix it] (#45)
+const ERROR_INFO = {
+  api_key:              ['err_api_key', 'llm', 'btn_open_settings_ai'],
+  model_missing:        ['err_model_missing', 'llm', 'btn_open_settings_ai'],
+  vault_missing:        ['err_vault_missing', 'data', 'btn_open_settings_vault'],
+  audio_convert:        ['err_audio_convert'],
+  recording_failed:     ['err_recording_failed'],
+  no_speech:            ['err_no_speech'],
+  transcription_failed: ['err_transcription_failed'],
+  llm_request:          ['err_llm_request'],
+  llm_truncated:        ['err_llm_truncated'],
+  llm_unavailable:      ['err_llm_unavailable'],
+  unknown:              ['err_unknown'],
+};
+
+// Plain-language explanation of a job's failure: {message, details, action}.
+// details is the raw error text (shown under "Details"); action is
+// {label, href} pointing at the Settings tab that fixes the cause, or null.
+// Jobs from before error codes existed fall back to the raw text.
+function errorInfo(job) {
+  const S = window.STRINGS;
+  const raw = job.error_message || '';
+  const entry = ERROR_INFO[job.error_code];
+  if (!entry) return {message: raw, details: '', action: null};
+  const [key, tab, actionKey] = entry;
+  let message = S[key] || raw;
+  if (job.error_code === 'llm_request') {
+    // The provider's reason is already readable (#91) — show it, not a generic line.
+    message = `${message} ${raw.replace(/^Generation failed(?: after \d+ retries)?: /, '')}`;
+  }
+  return {
+    message,
+    details: raw && raw !== message ? raw : '',
+    action: tab ? {label: S[actionKey], href: `/settings#${tab}`} : null,
+  };
+}
+
+function formatWait(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+// "Retrying in 2 min (attempt 2/5)" for a queued job waiting out an
+// automatic retry delay; '' for any other job.
+function retryInfo(job, nowMs = Date.now()) {
+  if (job.status !== 'queued' || !job.retry_count) return '';
+  const S = window.STRINGS;
+  const fill = (tpl, time) => tpl
+    .replace('{time}', time).replace('{n}', job.retry_count).replace('{max}', JOB_MAX_RETRIES);
+  const due = job.next_attempt_at ? Date.parse(job.next_attempt_at) : NaN;
+  const wait = (due - nowMs) / 1000;
+  return Number.isFinite(wait) && wait >= 1
+    ? fill(S.msg_retrying_in, formatWait(wait))
+    : fill(S.msg_retrying_now, '');
+}
+
 function renderJob(job) {
   const date = formatLocalDate(job.created_at);
   const progress = progressFromJob(job);
@@ -319,12 +378,32 @@ function renderJob(job) {
        ${progressLabel ? `<div class="job-eta">${progressLabel}</div>` : ''}`
     : '';
 
-  const errorCallout = isError && job.error_message
-    ? `<div class="job-error">${esc(job.error_message)}</div>`
+  const info = (isError || job.retry_count) ? errorInfo(job) : null;
+  const errorCallout = isError && (info.message || info.details)
+    ? `<div class="job-error">${esc(info.message)}${info.details
+        ? `<details class="job-error-details"><summary>${window.STRINGS.btn_error_details}</summary><div>${esc(info.details)}</div></details>`
+        : ''}</div>`
     : '';
 
+  const fixBtn = isError && info.action
+    ? `<a class="btn-secondary" href="${info.action.href}">${esc(info.action.label)}</a>`
+    : '';
   const errorActions = isError
-    ? `<div class="job-error-actions">${retryBtn}</div>`
+    ? `<div class="job-error-actions">${fixBtn}${retryBtn}</div>`
+    : '';
+
+  const retryText = retryInfo(job);
+  const retryLine = retryText
+    ? `<div class="job-retry">${esc(retryText)}${info && info.message ? ` — ${esc(info.message)}` : ''}</div>`
+    : '';
+
+  const openBtn = (what, path, exists, label) => path
+    ? `<button class="btn-secondary" onclick="openJobFile('${job.id}', '${what}')"${exists ? '' : ` disabled title="${esc(window.STRINGS.msg_file_missing)}"`}>${label}</button>`
+    : '';
+  const resultActions = isDeletable && (job.output_note_path || job.transcript_path)
+    ? `<div class="job-result-actions">${
+        openBtn('note', job.output_note_path, job.note_exists, window.STRINGS.btn_open_note)}${
+        openBtn('transcript', job.transcript_path, job.transcript_exists, window.STRINGS.btn_open_transcript)}</div>`
     : '';
 
   const contextField = (!isDeletable && !isActive)
@@ -348,6 +427,8 @@ function renderJob(job) {
     <div class="job">
       ${header}
       ${progressBar}
+      ${retryLine}
+      ${resultActions}
       ${errorCallout}
       ${errorActions}
       ${contextField}
@@ -469,6 +550,19 @@ async function clearCompleted() {
 async function deleteJob(jobId) {
   await fetch(`/jobs/${jobId}`, {method: 'DELETE'});
   refreshJobs();
+}
+
+async function openJobFile(jobId, what) {
+  const res = await fetch(`/jobs/${jobId}/open`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({what}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.error === 'file_missing' ? window.STRINGS.msg_file_missing : window.STRINGS.msg_open_failed);
+    refreshJobs();
+  }
 }
 
 async function retryJob(jobId) {
@@ -661,6 +755,10 @@ async function submitImport() {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     esc,
+    errorInfo,
+    retryInfo,
+    formatWait,
+    JOB_MAX_RETRIES,
     parseGlossaryTerms,
     progressFromJob,
     etaFromJob,

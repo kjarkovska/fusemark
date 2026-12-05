@@ -136,3 +136,33 @@ def save_transcript(transcript_text, label, vault_path, date_str="", existing_pa
 
     logger.info("Transcript saved: %s", out_path)
     return out_path
+
+
+def is_inside_vault(path, vault_path):
+    """True if path resolves to a file inside vault_path.
+
+    Guards the "open note" route: only files FuseMark saved into the vault
+    may be opened, never an arbitrary path that ended up in the database.
+    """
+    if not path or not vault_path:
+        return False
+    try:
+        real = os.path.realpath(path)
+        vault = os.path.realpath(vault_path)
+        return os.path.commonpath([real, vault]) == vault and real != vault
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def open_in_notes_app(path, vault_path):
+    """Open a vault file in the user's notes app.
+
+    An Obsidian vault (has a .obsidian/ folder) gets an obsidian:// URI so the
+    note opens inside Obsidian; anything else opens in the default handler
+    for .md files (Logseq, an editor, ...). Mirrors glossary.open_glossary().
+    """
+    from urllib.parse import quote
+    if os.path.isdir(os.path.join(vault_path, ".obsidian")):
+        os.startfile("obsidian://open?path=" + quote(os.path.realpath(path), safe=""))
+    else:
+        os.startfile(path)

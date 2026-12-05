@@ -722,6 +722,33 @@ button {
   margin-top: 6px;
 }
 .job-error-actions button { padding: 4px 12px; font-size: var(--t-11); width: auto; }
+.job-error-actions a.btn-secondary {
+  padding: 4px 12px;
+  font-size: var(--t-11);
+  width: auto;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.job-error-details { margin-top: 4px; }
+.job-error-details summary { cursor: pointer; opacity: 0.8; }
+.job-error-details div { margin-top: 4px; opacity: 0.85; word-break: break-word; }
+
+/* Open note / transcript (#45) */
+.job-result-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.job-result-actions button { padding: 4px 12px; font-size: var(--t-11); width: auto; }
+
+/* Waiting for an automatic retry (#91, #45) */
+.job-retry {
+  font-size: var(--t-11);
+  color: var(--muted);
+  margin-top: 6px;
+  line-height: 1.4;
+}
 
 /* ── Settings page ─────────────────────────────────────────────────── */
 body.settings-page {

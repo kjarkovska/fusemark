@@ -14,6 +14,7 @@ import time
 from typing import TYPE_CHECKING
 
 from app import config as cfg
+from app import error_codes
 from app import queue as q
 from app.utils import ffmpeg_available
 
@@ -98,7 +99,8 @@ class RecordingService:
             except Exception as exc:
                 logger.error("Failed to start recording: %s", exc)
                 q.update_job(job_id, status="error",
-                             error_message=f"Recording could not be started: {exc}")
+                             error_message=f"Recording could not be started: {exc}",
+                             error_code=error_codes.RECORDING_FAILED)
                 return {"error": str(exc)}
             self._recorder = r
             self._current_job_id = job_id
@@ -145,9 +147,11 @@ class RecordingService:
             if has_partials(job_id):
                 message = (f"Recording could not be converted to mp3: {exc}. "
                            f"The raw audio was kept — fix the cause and press Retry.")
+                code = error_codes.AUDIO_CONVERT
             else:
                 message = f"Recording could not be saved: {exc}"
-            q.update_job(job_id, status="error", error_message=message)
+                code = error_codes.RECORDING_FAILED
+            q.update_job(job_id, status="error", error_message=message, error_code=code)
             self._notify_stopped()
             return {"error": str(exc)}
 
@@ -226,7 +230,7 @@ def salvage_interrupted_recordings() -> int:
             continue
 
         if remix_partials(session_id):
-            q.update_job(session_id, status="queued", error_message=None)
+            q.update_job(session_id, status="queued", error_message=None, error_code=None)
             salvaged += 1
             logger.info("Salvaged recording for job %s", session_id)
         elif has_partials(session_id):
@@ -234,6 +238,7 @@ def salvage_interrupted_recordings() -> int:
                 session_id, status="error",
                 error_message=("Recording could not be converted to mp3. The raw audio "
                                "was kept — fix the cause (e.g. install ffmpeg) and press Retry."),
+                error_code=error_codes.AUDIO_CONVERT,
             )
             logger.warning("Could not salvage recording for job %s — partials kept", session_id)
         else:

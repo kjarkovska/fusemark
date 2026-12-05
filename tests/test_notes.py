@@ -141,3 +141,40 @@ def test_split_template_prompt_does_not_strip_plain_html_comments():
     skeleton, instructions = notes.split_template_prompt(text)
     assert skeleton == text
     assert instructions == ""
+
+
+# ------------------------------------------------------------------
+# is_inside_vault() / open_in_notes_app() (#45)
+# ------------------------------------------------------------------
+
+def test_is_inside_vault(tmp_path):
+    from app.notes import is_inside_vault
+    vault = tmp_path / "vault"
+    (vault / "Other").mkdir(parents=True)
+    assert is_inside_vault(str(vault / "Other" / "n.md"), str(vault))
+    assert not is_inside_vault(str(tmp_path / "elsewhere.md"), str(vault))
+    assert not is_inside_vault(str(vault / ".." / "escape.md"), str(vault))
+    assert not is_inside_vault(str(vault), str(vault))
+    assert not is_inside_vault("", str(vault))
+    assert not is_inside_vault(str(vault / "n.md"), "")
+
+
+def test_open_in_notes_app_uses_obsidian_uri_for_obsidian_vault(tmp_path):
+    from unittest.mock import patch
+    from app.notes import open_in_notes_app
+    (tmp_path / ".obsidian").mkdir()
+    note = tmp_path / "My Notes" / "Sync č.1.md"
+    with patch("app.notes.os.startfile", create=True) as mock_start:
+        open_in_notes_app(str(note), str(tmp_path))
+    uri = mock_start.call_args.args[0]
+    assert uri.startswith("obsidian://open?path=")
+    assert " " not in uri and "č" not in uri  # fully percent-encoded
+
+
+def test_open_in_notes_app_uses_default_handler_otherwise(tmp_path):
+    from unittest.mock import patch
+    from app.notes import open_in_notes_app
+    note = str(tmp_path / "n.md")
+    with patch("app.notes.os.startfile", create=True) as mock_start:
+        open_in_notes_app(note, str(tmp_path))
+    mock_start.assert_called_once_with(note)
