@@ -900,6 +900,8 @@ body.settings-page {
 }
 
 .settings-section { display: flex; flex-direction: column; gap: 12px; }
+/* A wrapper inside a section (e.g. notes-only) keeps the section's rhythm. */
+.settings-section > .notes-only { display: flex; flex-direction: column; gap: 12px; }
 
 .group-heading {
   font-size: var(--t-11);

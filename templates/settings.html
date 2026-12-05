@@ -1,4 +1,14 @@
 <!DOCTYPE html>
+{# Field label with an info icon; the hint opens on hover/focus (Escape closes). #}
+{% macro info_label(for_id, label, hint) -%}
+<div class="label-with-tip">
+              <label for="{{ for_id }}">{{ label }}</label>
+              <span class="info-tip" tabindex="0" role="button" aria-label="{{ hint }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span class="info-tip-text" role="tooltip">{{ hint }}</span>
+              </span>
+            </div>
+{%- endmacro %}
 <html lang="{{ config.ui_language or 'en' }}">
 <head>
   <meta charset="UTF-8">
@@ -193,13 +203,7 @@
             </select>
           </div>
           <div class="field">
-            <div class="label-with-tip">
-              <label for="language">{{ t.label_meeting_language }}</label>
-              <span class="info-tip" tabindex="0" role="button" aria-label="{{ t.hint_meeting_language }}">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <span class="info-tip-text" role="tooltip">{{ t.hint_meeting_language }}</span>
-              </span>
-            </div>
+            {{ info_label("language", t.label_meeting_language, t.hint_meeting_language) }}
             <select id="language">
               {% for l in languages %}
               <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
@@ -207,13 +211,7 @@
             </select>
           </div>
           <div class="field notes-only">
-            <div class="label-with-tip">
-              <label for="notes_language">{{ t.label_notes_language }}</label>
-              <span class="info-tip" tabindex="0" role="button" aria-label="{{ t.hint_notes_language }}">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <span class="info-tip-text" role="tooltip">{{ t.hint_notes_language }}</span>
-              </span>
-            </div>
+            {{ info_label("notes_language", t.label_notes_language, t.hint_notes_language) }}
             <select id="notes_language">
               <option value="same">{{ t.opt_same_as_meeting }}</option>
               {% for l in languages if l.code != 'auto' %}
@@ -249,12 +247,13 @@
           </div>
           <p class="model-dir-hint">{{ t.label_model_dir }}: {{ config.whisper_model_dir }}</p>
           <div class="notes-only">
+          <div class="settings-grid">
           <div class="field">
-            <label>{{ t.label_default_template }}</label>
+            {{ info_label("default_template", t.label_default_template, t.hint_templates) }}
             <select id="default_template">
               <option value="">{{ t.opt_default_template }}</option>
             </select>
-            <p class="field-hint">{{ t.hint_templates }}</p>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_api_keys }}</div>
           <div id="key-row-anthropic" class="field">
