@@ -280,3 +280,22 @@ test('collapsedHint lists what a collapsed card is waiting for', () => {
                'glossary: 2 · recording');
   assert.equal(app.collapsedHint({status: 'done', glossary_terms: null, keep_audio: 1, has_audio: true}), '');
 });
+
+// ------------------------------------------------------------------
+// Remove-from-queue popup (#45)
+// ------------------------------------------------------------------
+
+test('removableFiles offers only files that still exist', () => {
+  assert.deepEqual(
+    app.removableFiles({output_note_path: 'n.md', note_exists: true,
+                        transcript_path: 't.md', transcript_exists: false, has_audio: true}),
+    {note: true, transcript: false, audio: true});
+  assert.deepEqual(app.removableFiles({output_note_path: null, transcript_path: null, has_audio: false}),
+                   {note: false, transcript: false, audio: false});
+});
+
+test('formatBytes shows MB, or GB from 1 GB up', () => {
+  assert.equal(app.formatBytes(12 * 1024 ** 2), '12 MB');
+  assert.equal(app.formatBytes(100), '1 MB');
+  assert.equal(app.formatBytes(1.5 * 1024 ** 3), '1.5 GB');
+});

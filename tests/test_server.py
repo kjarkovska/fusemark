@@ -2004,3 +2004,88 @@ def test_jobs_list_has_audio_only_when_a_recording_is_on_disk(flask_client, tmp_
     assert jobs[with_audio]["has_audio"] is True
     assert jobs[imported]["has_audio"] is False
     assert jobs[gone]["has_audio"] is False
+
+
+# ------------------------------------------------------------------
+# DELETE /jobs/<id> with "also delete files" (#45)
+# ------------------------------------------------------------------
+
+def _removable_job(tmp_vault, monkeypatch, tmp_path):
+    import app.config as cfg
+    data_dir = tmp_path / "data"
+    (data_dir / "recordings").mkdir(parents=True)
+    monkeypatch.setattr(cfg, "DATA_DIR", str(data_dir))
+    job_id, note, transcript = _job_with_files(tmp_vault)
+    audio = data_dir / "recordings" / f"{job_id}.mp3"
+    audio.write_bytes(b"mp3")
+    q.update_job(job_id, audio_path=str(audio))
+    return job_id, note, transcript, str(audio)
+
+
+def test_remove_without_body_only_removes_the_job(flask_client, tmp_vault, monkeypatch, tmp_path):
+    job_id, note, transcript, audio = _removable_job(tmp_vault, monkeypatch, tmp_path)
+    with patch("app.utils.send_to_recycle_bin") as recycle:
+        r = flask_client.delete(f"/jobs/{job_id}")
+    assert r.status_code == 200
+    recycle.assert_not_called()
+    assert q.get_job(job_id) is None
+
+
+def test_remove_recycles_only_the_ticked_files(flask_client, tmp_vault, monkeypatch, tmp_path):
+    job_id, note, transcript, audio = _removable_job(tmp_vault, monkeypatch, tmp_path)
+    with patch("app.utils.send_to_recycle_bin") as recycle:
+        r = flask_client.delete(f"/jobs/{job_id}", json={"note": True, "transcript": False, "audio": True})
+    assert r.status_code == 200
+    assert [c.args[0] for c in recycle.call_args_list] == [note, audio]
+    assert q.get_job(job_id) is None
+
+
+def test_remove_keeps_the_job_when_recycling_fails(flask_client, tmp_vault, monkeypatch, tmp_path):
+    job_id, *_ = _removable_job(tmp_vault, monkeypatch, tmp_path)
+    with patch("app.utils.send_to_recycle_bin", side_effect=OSError("locked")):
+        r = flask_client.delete(f"/jobs/{job_id}", json={"note": True})
+    assert r.status_code == 500
+    assert r.get_json()["failed"] == ["note"]
+    assert q.get_job(job_id) is not None
+
+
+def test_remove_never_recycles_a_file_outside_the_vault(flask_client, tmp_vault, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("not_the_vault") / "important.md"
+    outside.write_text("keep me", encoding="utf-8")
+    job_id = q.create_job(label="x")
+    q.update_job(job_id, status="done", output_note_path=str(outside))
+    with patch("app.utils.send_to_recycle_bin") as recycle:
+        r = flask_client.delete(f"/jobs/{job_id}", json={"note": True})
+    assert r.status_code == 500
+    recycle.assert_not_called()
+    assert outside.exists()
+    assert q.get_job(job_id) is not None
+
+
+def test_remove_refuses_a_running_job(flask_client):
+    job_id = q.create_job(label="x")
+    q.update_job(job_id, status="transcribing")
+    with patch("app.utils.send_to_recycle_bin") as recycle:
+        r = flask_client.delete(f"/jobs/{job_id}", json={"audio": True})
+    assert r.status_code == 409
+    recycle.assert_not_called()
+    assert q.get_job(job_id) is not None
+
+
+def test_remove_of_unknown_job_is_a_no_op(flask_client):
+    assert flask_client.delete("/jobs/nope").status_code == 200
+
+
+@pytest.mark.skipif(
+    __import__("os").environ.get("FUSEMARK_TEST_RECYCLE") != "1",
+    reason="real Recycle Bin call — opt in with FUSEMARK_TEST_RECYCLE=1 (leaves a file in the bin)",
+)
+def test_send_to_recycle_bin_moves_file_away(tmp_path):
+    """Real shell call — the file leaves its folder (lands in the Recycle Bin)."""
+    from app.utils import send_to_recycle_bin
+    f = tmp_path / "fusemark-test-recycle.md"
+    f.write_text("x", encoding="utf-8")
+    send_to_recycle_bin(str(f))
+    assert not f.exists()
+    with pytest.raises(FileNotFoundError):
+        send_to_recycle_bin(str(f))

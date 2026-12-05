@@ -596,9 +596,69 @@ async function clearCompleted() {
   refreshJobs();
 }
 
-async function deleteJob(jobId) {
-  await fetch(`/jobs/${jobId}`, {method: 'DELETE'});
-  delete jobExpanded[jobId];
+function formatBytes(n) {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
+}
+
+// Which files the remove popup may offer to recycle: only ones that exist.
+function removableFiles(job) {
+  return {
+    note: !!(job.output_note_path && job.note_exists),
+    transcript: !!(job.transcript_path && job.transcript_exists),
+    audio: !!job.has_audio,
+  };
+}
+
+let removeJobId = null;
+
+// "Remove from queue" asks first, with unticked boxes to also recycle the
+// job's note / transcript / recording (#45).
+function deleteJob(jobId) {
+  const job = lastJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const S = window.STRINGS;
+  const files = removableFiles(job);
+  removeJobId = jobId;
+  document.getElementById('remove-title').textContent =
+    S.title_remove_modal.replace('{label}', job.label || S.job_default_label);
+  document.getElementById('remove-audio-label').textContent =
+    S.label_remove_audio.replace('{size}', formatBytes(job.audio_bytes || 0));
+  for (const what of ['note', 'transcript', 'audio']) {
+    document.getElementById(`remove-opt-${what}`).style.display = files[what] ? '' : 'none';
+    document.getElementById(`remove-${what}`).checked = false;
+  }
+  document.getElementById('remove-hint').style.display =
+    (files.note || files.transcript || files.audio) ? '' : 'none';
+  document.getElementById('remove-msg').textContent = '';
+  document.getElementById('remove-modal').style.display = 'flex';
+}
+
+function closeRemoveModal() {
+  document.getElementById('remove-modal').style.display = 'none';
+  removeJobId = null;
+}
+
+async function confirmRemoveJob() {
+  if (!removeJobId) return;
+  const body = {};
+  for (const what of ['note', 'transcript', 'audio']) {
+    body[what] = document.getElementById(`remove-${what}`).checked;
+  }
+  const res = await fetch(`/jobs/${removeJobId}`, {
+    method: 'DELETE',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    document.getElementById('remove-msg').textContent =
+      `${window.STRINGS.msg_remove_failed} ${(err.failed || []).join(', ') || err.error || res.status}`;
+    refreshJobs();
+    return;
+  }
+  delete jobExpanded[removeJobId];
+  closeRemoveModal();
   refreshJobs();
 }
 
@@ -806,6 +866,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     esc,
     errorInfo,
+    removableFiles,
+    formatBytes,
     isJobExpanded,
     needsAudioDecision,
     collapsedHint,

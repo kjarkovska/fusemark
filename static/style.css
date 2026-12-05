@@ -593,6 +593,20 @@ button {
 }
 .btn-remove:hover { background: var(--red-bg-soft); }
 
+/* Remove-from-queue confirmation popup */
+.modal-dialog.modal-dialog-small { max-width: 420px; }
+.remove-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: var(--t-13);
+  cursor: pointer;
+}
+.remove-option input { width: auto; margin: 0; }
+.remove-hint { font-size: var(--t-11); color: var(--muted); margin: 8px 0 0; }
+.btn-remove-confirm { margin-left: 0; padding: 6px 16px; }
+
 /* ── Job cards ─────────────────────────────────────────────────────── */
 .job {
   background: var(--card);

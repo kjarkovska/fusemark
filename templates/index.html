@@ -134,6 +134,26 @@
     }
   </script>
 
+  <!-- Remove-from-queue confirmation (#45) -->
+  <div id="remove-modal" class="modal-overlay" style="display:none">
+    <div class="modal-dialog modal-dialog-small" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2 class="modal-title" id="remove-title"></h2>
+        <button class="modal-close" onclick="closeRemoveModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="remove-option" id="remove-opt-note"><input type="checkbox" id="remove-note"> {{ t.label_remove_note }}</label>
+        <label class="remove-option" id="remove-opt-transcript"><input type="checkbox" id="remove-transcript"> {{ t.label_remove_transcript }}</label>
+        <label class="remove-option" id="remove-opt-audio"><input type="checkbox" id="remove-audio"> <span id="remove-audio-label"></span></label>
+        <p class="remove-hint" id="remove-hint">{{ t.hint_remove_recycle }}</p>
+      </div>
+      <div class="modal-footer">
+        <span id="remove-msg" class="import-msg"></span>
+        <button class="btn-secondary" onclick="closeRemoveModal()">{{ t.btn_cancel }}</button>
+        <button class="btn-remove btn-remove-confirm" onclick="confirmRemoveJob()">{{ t.btn_remove_confirm }}</button>
+      </div>
+    </div>
+  </div>
   <!-- Import Transcript Modal -->
   <div id="import-modal" class="modal-overlay" style="display:none">
     <div class="modal-dialog" onclick="event.stopPropagation()">
