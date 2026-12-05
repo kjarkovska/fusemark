@@ -19,10 +19,6 @@ logger = logging.getLogger(__name__)
 
 MODEL_CACHE: dict = {}
 
-# faster-whisper keeps at most max_length // 2 - 1 = 223 tokens of hotwords
-# (and of initial_prompt); anything past that is silently cut off the end.
-PROMPT_TOKEN_BUDGET = 223
-
 
 def _repo_id(model_name: str) -> str:
     from faster_whisper.utils import _MODELS
@@ -63,40 +59,18 @@ def _load_model(model_size: str, model_dir: str):
     return MODEL_CACHE[key]
 
 
-def _warn_if_over_budget(model, text: str, what: str) -> None:
-    """Log a warning when text won't fit Whisper's prompt budget, so a
-    glossary that has outgrown it doesn't lose terms without a trace."""
-    if not text:
-        return
-    try:
-        n_tokens = len(model.hf_tokenizer.encode(" " + text.strip(), add_special_tokens=False).ids)
-    except Exception:  # tokenizer unavailable (e.g. a test double) — skip the check
-        return
-    if n_tokens > PROMPT_TOKEN_BUDGET:
-        logger.warning(
-            "Glossary %s is %d tokens; Whisper only uses the first %d — "
-            "terms near the end of Glossary.md are ignored. Consider trimming it.",
-            what, n_tokens, PROMPT_TOKEN_BUDGET,
-        )
-
-
 def transcribe_local(
     audio_path: str,
     language: str,
     job_id: str | None,
     glossary_prompt: str,
-    hotwords: str = "",
 ) -> str:
     """
     Transcribe audio_path with the local Whisper model.
 
     language: ISO code (e.g. "cs", "en") or "auto" for auto-detection.
     job_id:   if provided, progress is written to SQLite so the UI can poll it.
-    glossary_prompt: initial_prompt string for Whisper spelling hints. Only
-              seeds the first window — later windows are prompted with the
-              previously decoded text instead.
-    hotwords: glossary terms prepended to *every* window's prompt, so the
-              spellings keep applying for the whole recording (#90).
+    glossary_prompt: initial_prompt string for Whisper spelling hints.
     """
     if not os.path.exists(audio_path):
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
@@ -106,7 +80,6 @@ def transcribe_local(
     model_dir = config.get("whisper_model_dir", "")
 
     model = _load_model(model_size, model_dir)
-    _warn_if_over_budget(model, hotwords, "hotwords")
 
     lang_param = None if language == "auto" else language
 
@@ -116,8 +89,11 @@ def transcribe_local(
     segments, info = model.transcribe(
         audio_path,
         language=lang_param,
+        # Glossary goes in initial_prompt only. faster-whisper's hotwords=
+        # (glossary repeated in every 30 s window, tried in #90) made Whisper
+        # recite glossary terms over unclear audio instead of transcribing
+        # it — see #90 before re-adding it.
         initial_prompt=glossary_prompt,
-        hotwords=hotwords or None,
         beam_size=5,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
