@@ -91,6 +91,7 @@ def test_recover_marks_ghost_recording_jobs_as_error(db_path):
     job = q.get_job(j_rec)
     assert job["status"] == "error"
     assert job["error_message"] == "recording interrupted — no audio could be recovered"
+    assert job["error_code"] == "recording_failed"
 
 
 def test_clear_completed(db_path):

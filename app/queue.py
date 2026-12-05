@@ -91,6 +91,7 @@ def init_db():
             ("eta",             "ALTER TABLE jobs ADD COLUMN eta INTEGER"),
             ("retry_count",     "ALTER TABLE jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0"),
             ("next_attempt_at", "ALTER TABLE jobs ADD COLUMN next_attempt_at TEXT"),
+            ("error_code",      "ALTER TABLE jobs ADD COLUMN error_code TEXT"),
         ]
         for col, sql in migrations:
             if col not in existing_cols:
@@ -196,7 +197,8 @@ def recover_interrupted_jobs():
         recording_result = con.execute(
             """
             UPDATE jobs
-               SET status = 'error', error_message = 'recording interrupted — no audio could be recovered', updated_at = ?
+               SET status = 'error', error_message = 'recording interrupted — no audio could be recovered',
+                   error_code = 'recording_failed', updated_at = ?
              WHERE status = 'recording'
             """,
             (_now(),),

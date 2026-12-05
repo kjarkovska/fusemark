@@ -128,6 +128,7 @@ def test_transcription_error_marks_job_error(mocks):
         "test-job-id",
         status="error",
         error_message="Transcription failed: audio corrupted",
+        error_code="transcription_failed",
     )
     mocks["generate"].assert_not_called()
 
@@ -144,7 +145,7 @@ def test_empty_transcript_marks_error_without_llm_call(mocks, empty):
     w._process_next()
 
     mocks["q"].update_job.assert_any_call(
-        "test-job-id", status="error", error_message=NO_SPEECH_MESSAGE,
+        "test-job-id", status="error", error_message=NO_SPEECH_MESSAGE, error_code="no_speech",
     )
     mocks["generate"].assert_not_called()
     mocks["suggest"].assert_not_called()
@@ -165,6 +166,7 @@ def test_model_not_ready_uses_clean_message(mocks):
         "test-job-id",
         status="error",
         error_message="Whisper model not downloaded — go to Settings to download it.",
+        error_code="model_missing",
     )
     mocks["generate"].assert_not_called()
 
@@ -955,3 +957,58 @@ def test_import_loop_swallows_exception_and_continues():
 
     assert len(calls) == 2
     assert all(t is False for t in calls)
+
+
+# ------------------------------------------------------------------
+# error_code on every failure path (#45)
+# ------------------------------------------------------------------
+
+def _error_codes(mocks):
+    return [c.kwargs.get("error_code") for c in mocks["q"].update_job.call_args_list
+            if c.kwargs.get("status") in ("error", "queued")]
+
+
+def test_model_not_ready_sets_model_missing_code(mocks):
+    mocks["transcribe"].side_effect = ModelNotReadyError("not downloaded")
+    Worker()._process_next()
+    assert _error_codes(mocks) == ["model_missing"]
+
+
+def test_transcription_failure_sets_code(mocks):
+    mocks["transcribe"].side_effect = RuntimeError("decoder blew up")
+    Worker()._process_next()
+    assert _error_codes(mocks) == ["transcription_failed"]
+
+
+@pytest.mark.parametrize("exc_name,code", [
+    ("LLMAuthError", "api_key"),
+    ("LLMRequestError", "llm_request"),
+    ("LLMTruncatedError", "llm_truncated"),
+])
+def test_permanent_generation_failure_sets_code(mocks, exc_name, code):
+    import app.exceptions as ex
+    job = _make_job({"transcript": "text"})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["generate"].side_effect = getattr(ex, exc_name)("nope")
+    Worker()._process_next()
+    assert _error_codes(mocks) == [code]
+
+
+def test_retry_and_final_failure_carry_llm_unavailable(mocks):
+    from app.exceptions import LLMTransientError
+    from app.worker import MAX_RETRIES
+    for retries in (0, MAX_RETRIES):
+        mocks["q"].update_job.reset_mock()
+        job = _make_job({"transcript": "text", "retry_count": retries})
+        mocks["q"].list_jobs.return_value = [job]
+        mocks["generate"].side_effect = LLMTransientError("overloaded")
+        Worker()._process_next()
+        assert _error_codes(mocks) == ["llm_unavailable"]
+
+
+def test_missing_vault_carries_vault_missing_code(mocks):
+    job = _make_job({"transcript": "text"})
+    mocks["q"].list_jobs.return_value = [job]
+    w = Worker(config_loader=lambda: {"vault_path": ""})
+    w._process_next()
+    assert _error_codes(mocks) == ["vault_missing"]

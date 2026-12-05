@@ -12,6 +12,10 @@ const METER_BARS = 14;
 // outside the DOM because refreshJobs() rebuilds #jobs-list from scratch
 // every 3s, which would otherwise wipe out checkbox state on every poll.
 let glossarySelection = {};
+// Finished cards the user expanded/collapsed, by job id → bool. Survives the
+// 3 s re-render so a card doesn't snap shut while in use; resets on reload.
+let jobExpanded = {};
+let lastJobs = [];
 
 // ------------------------------------------------------------------
 // Recording
@@ -263,8 +267,98 @@ async function refreshJobs() {
     return;
   }
 
+  lastJobs = jobs;
   el.innerHTML = jobs.map(renderJob).join('');
   updateRecordingsSize();
+}
+
+// Keep in sync with app/worker.py MAX_RETRIES (checked by tests/test_worker.py).
+const JOB_MAX_RETRIES = 5;
+
+// error_code → [string key, settings tab to fix it] (#45)
+const ERROR_INFO = {
+  api_key:              ['err_api_key', 'llm', 'btn_open_settings_ai'],
+  model_missing:        ['err_model_missing', 'llm', 'btn_open_settings_ai'],
+  vault_missing:        ['err_vault_missing', 'data', 'btn_open_settings_vault'],
+  audio_convert:        ['err_audio_convert'],
+  recording_failed:     ['err_recording_failed'],
+  no_speech:            ['err_no_speech'],
+  transcription_failed: ['err_transcription_failed'],
+  llm_request:          ['err_llm_request'],
+  llm_truncated:        ['err_llm_truncated'],
+  llm_unavailable:      ['err_llm_unavailable'],
+  unknown:              ['err_unknown'],
+};
+
+// Plain-language explanation of a job's failure: {message, details, action}.
+// details is the raw error text (shown under "Details"); action is
+// {label, href} pointing at the Settings tab that fixes the cause, or null.
+// Jobs from before error codes existed fall back to the raw text.
+function errorInfo(job) {
+  const S = window.STRINGS;
+  const raw = job.error_message || '';
+  const entry = ERROR_INFO[job.error_code];
+  if (!entry) return {message: raw, details: '', action: null};
+  const [key, tab, actionKey] = entry;
+  let message = S[key] || raw;
+  if (job.error_code === 'llm_request') {
+    // The provider's reason is already readable (#91) — show it, not a generic line.
+    message = `${message} ${raw.replace(/^Generation failed(?: after \d+ retries)?: /, '')}`;
+  }
+  return {
+    message,
+    details: raw && raw !== message ? raw : '',
+    action: tab ? {label: S[actionKey], href: `/settings#${tab}`} : null,
+  };
+}
+
+function formatWait(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+// "Retrying in 2 min (attempt 2/5)" for a queued job waiting out an
+// automatic retry delay; '' for any other job.
+function retryInfo(job, nowMs = Date.now()) {
+  if (job.status !== 'queued' || !job.retry_count) return '';
+  const S = window.STRINGS;
+  const fill = (tpl, time) => tpl
+    .replace('{time}', time).replace('{n}', job.retry_count).replace('{max}', JOB_MAX_RETRIES);
+  const due = job.next_attempt_at ? Date.parse(job.next_attempt_at) : NaN;
+  const wait = (due - nowMs) / 1000;
+  return Number.isFinite(wait) && wait >= 1
+    ? fill(S.msg_retrying_in, formatWait(wait))
+    : fill(S.msg_retrying_now, '');
+}
+
+// Finished cards collapse to name + date + status. Error cards start
+// expanded (the fix button must not be missed); done cards start collapsed.
+function isJobExpanded(job) {
+  if (job.status !== 'done' && job.status !== 'error') return true;
+  return job.id in jobExpanded ? jobExpanded[job.id] : job.status === 'error';
+}
+
+function toggleJob(jobId, currentlyExpanded) {
+  jobExpanded[jobId] = !currentlyExpanded;
+  // Re-render from the last poll so the toggle is instant.
+  const el = document.getElementById('jobs-list');
+  if (el && lastJobs.length) el.innerHTML = lastJobs.map(renderJob).join('');
+}
+
+// Whether the "keep / delete recording" question applies: only a finished
+// job whose recording is still on disk and that nobody has decided about.
+function needsAudioDecision(job) {
+  return job.status === 'done' && job.keep_audio === null && !!job.has_audio;
+}
+
+// What a collapsed card is hiding that needs the user: "glossary: 3 · recording".
+function collapsedHint(job) {
+  const S = window.STRINGS;
+  const parts = [];
+  const terms = job.status === 'done' ? parseGlossaryTerms(job.glossary_terms).length : 0;
+  if (terms) parts.push(S.hint_terms.replace('{n}', terms));
+  if (needsAudioDecision(job)) parts.push(S.hint_audio);
+  return parts.join(' · ');
 }
 
 function renderJob(job) {
@@ -276,8 +370,10 @@ function renderJob(job) {
 
   const pill = `<span class="job-status status-${job.status}">${statusLabel(job.status)}</span>`;
 
-  const deleteBtn = isDeletable
-    ? `<button class="btn-delete" onclick="deleteJob('${job.id}')" title="${window.STRINGS.btn_delete}">&#10005;</button>`
+  const expanded = isJobExpanded(job);
+  const hint = isDeletable && !expanded ? collapsedHint(job) : '';
+  const toggle = isDeletable
+    ? `<button class="btn-expand" onclick="event.stopPropagation(); toggleJob('${job.id}', ${expanded})" aria-expanded="${expanded}" title="${window.STRINGS.btn_expand_job}">${expanded ? '&#9662;' : '&#9656;'}</button>`
     : '';
 
   const retryDisabled = isError && !job.audio_exists ? ' disabled title="Recording deleted"' : '';
@@ -285,7 +381,7 @@ function renderJob(job) {
     ? `<button class="btn-secondary btn-retry" onclick="retryJob('${job.id}')"${retryDisabled}>${window.STRINGS.btn_retry}</button>`
     : '';
 
-  // done/error: header-row with pill+X on right; active: header-row pill only; queued: stacked
+  // done/error: clickable header-row with pill + expand toggle; active: header-row pill only; queued: stacked
   const header = (isActive)
     ? `<div class="job-header-row">
          <div>
@@ -295,12 +391,12 @@ function renderJob(job) {
          ${pill}
        </div>`
     : isDeletable
-    ? `<div class="job-header-row">
+    ? `<div class="job-header-row job-header-toggle${expanded ? '' : ' job-header-collapsed'}" onclick="toggleJob('${job.id}', ${expanded})">
          <div>
            <div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
-           <div class="job-date">${date}</div>
+           <div class="job-date">${date}${hint ? ` <span class="job-hint">· ${esc(hint)}</span>` : ''}</div>
          </div>
-         <div style="display:flex;align-items:center;gap:6px">${pill}${deleteBtn}</div>
+         <div style="display:flex;align-items:center;gap:6px">${pill}${toggle}</div>
        </div>`
     : `<div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
        <div class="job-date">${date}</div>
@@ -319,12 +415,38 @@ function renderJob(job) {
        ${progressLabel ? `<div class="job-eta">${progressLabel}</div>` : ''}`
     : '';
 
-  const errorCallout = isError && job.error_message
-    ? `<div class="job-error">${esc(job.error_message)}</div>`
+  const info = (isError || job.retry_count) ? errorInfo(job) : null;
+  const errorCallout = isError && (info.message || info.details)
+    ? `<div class="job-error">${esc(info.message)}${info.details
+        ? `<details class="job-error-details"><summary>${window.STRINGS.btn_error_details}</summary><div>${esc(info.details)}</div></details>`
+        : ''}</div>`
     : '';
 
+  const fixBtn = isError && info.action
+    ? `<a class="btn-secondary" href="${info.action.href}">${esc(info.action.label)}</a>`
+    : '';
+  // Remove from the list (not from the vault) — only inside an expanded card,
+  // right-aligned in the card's last action row.
+  const removeBtn = isDeletable
+    ? `<button class="btn-remove" onclick="deleteJob('${job.id}')" title="${esc(window.STRINGS.title_remove_job)}">${window.STRINGS.btn_remove_job}</button>`
+    : '';
   const errorActions = isError
-    ? `<div class="job-error-actions">${retryBtn}</div>`
+    ? `<div class="job-error-actions">${fixBtn}${retryBtn}${removeBtn}</div>`
+    : '';
+
+  const retryText = retryInfo(job);
+  const retryLine = retryText
+    ? `<div class="job-retry">${esc(retryText)}${info && info.message ? ` — ${esc(info.message)}` : ''}</div>`
+    : '';
+
+  const openBtn = (what, path, exists, label) => path
+    ? `<button class="btn-secondary" onclick="openJobFile('${job.id}', '${what}')"${exists ? '' : ` disabled title="${esc(window.STRINGS.msg_file_missing)}"`}>${label}</button>`
+    : '';
+  const resultActions = (job.status === 'done') || (isError && (job.output_note_path || job.transcript_path))
+    ? `<div class="job-result-actions">${
+        openBtn('note', job.output_note_path, job.note_exists, window.STRINGS.btn_open_note)}${
+        openBtn('transcript', job.transcript_path, job.transcript_exists, window.STRINGS.btn_open_transcript)}${
+        isError ? '' : removeBtn}</div>`
     : '';
 
   const contextField = (!isDeletable && !isActive)
@@ -334,20 +456,28 @@ function renderJob(job) {
        </div>`
     : '';
 
-  const audioDecision = (job.status === 'done' && job.keep_audio === null)
+  const audioDecision = needsAudioDecision(job)
     ? `<div class="job-audio">
-         ${window.STRINGS.label_audio}
-         <button class="btn-secondary" onclick="audioDecision('${job.id}', true)">${window.STRINGS.btn_archive_audio}</button>
-         <button class="btn-secondary" onclick="audioDecision('${job.id}', false)">${window.STRINGS.btn_delete_audio}</button>
+         <button class="btn-secondary" onclick="audioDecision('${job.id}', true)" title="${esc(window.STRINGS.title_keep_audio)}">${window.STRINGS.btn_archive_audio}</button>
+         <button class="btn-secondary" onclick="audioDecision('${job.id}', false)" title="${esc(window.STRINGS.title_delete_audio)}">${window.STRINGS.btn_delete_audio}</button>
        </div>`
     : '';
 
   const glossarySuggestions = renderGlossarySuggestions(job);
 
+  if (!expanded) {
+    return `
+    <div class="job job-collapsed">
+      ${header}
+    </div>`;
+  }
+
   return `
     <div class="job">
       ${header}
       ${progressBar}
+      ${retryLine}
+      ${resultActions}
       ${errorCallout}
       ${errorActions}
       ${contextField}
@@ -466,9 +596,83 @@ async function clearCompleted() {
   refreshJobs();
 }
 
-async function deleteJob(jobId) {
-  await fetch(`/jobs/${jobId}`, {method: 'DELETE'});
+function formatBytes(n) {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
+}
+
+// Which files the remove popup may offer to recycle: only ones that exist.
+function removableFiles(job) {
+  return {
+    note: !!(job.output_note_path && job.note_exists),
+    transcript: !!(job.transcript_path && job.transcript_exists),
+    audio: !!job.has_audio,
+  };
+}
+
+let removeJobId = null;
+
+// "Remove from queue" asks first, with unticked boxes to also recycle the
+// job's note / transcript / recording (#45).
+function deleteJob(jobId) {
+  const job = lastJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const S = window.STRINGS;
+  const files = removableFiles(job);
+  removeJobId = jobId;
+  document.getElementById('remove-title').textContent =
+    S.title_remove_modal.replace('{label}', job.label || S.job_default_label);
+  document.getElementById('remove-audio-label').textContent =
+    S.label_remove_audio.replace('{size}', formatBytes(job.audio_bytes || 0));
+  for (const what of ['note', 'transcript', 'audio']) {
+    document.getElementById(`remove-opt-${what}`).style.display = files[what] ? '' : 'none';
+    document.getElementById(`remove-${what}`).checked = false;
+  }
+  document.getElementById('remove-hint').style.display =
+    (files.note || files.transcript || files.audio) ? '' : 'none';
+  document.getElementById('remove-msg').textContent = '';
+  document.getElementById('remove-modal').style.display = 'flex';
+}
+
+function closeRemoveModal() {
+  document.getElementById('remove-modal').style.display = 'none';
+  removeJobId = null;
+}
+
+async function confirmRemoveJob() {
+  if (!removeJobId) return;
+  const body = {};
+  for (const what of ['note', 'transcript', 'audio']) {
+    body[what] = document.getElementById(`remove-${what}`).checked;
+  }
+  const res = await fetch(`/jobs/${removeJobId}`, {
+    method: 'DELETE',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    document.getElementById('remove-msg').textContent =
+      `${window.STRINGS.msg_remove_failed} ${(err.failed || []).join(', ') || err.error || res.status}`;
+    refreshJobs();
+    return;
+  }
+  delete jobExpanded[removeJobId];
+  closeRemoveModal();
   refreshJobs();
+}
+
+async function openJobFile(jobId, what) {
+  const res = await fetch(`/jobs/${jobId}/open`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({what}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.error === 'file_missing' ? window.STRINGS.msg_file_missing : window.STRINGS.msg_open_failed);
+    refreshJobs();
+  }
 }
 
 async function retryJob(jobId) {
@@ -661,6 +865,15 @@ async function submitImport() {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     esc,
+    errorInfo,
+    removableFiles,
+    formatBytes,
+    isJobExpanded,
+    needsAudioDecision,
+    collapsedHint,
+    retryInfo,
+    formatWait,
+    JOB_MAX_RETRIES,
     parseGlossaryTerms,
     progressFromJob,
     etaFromJob,

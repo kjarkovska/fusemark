@@ -563,6 +563,50 @@ button {
 
 .btn-retry:disabled { opacity: 0.4; cursor: default; }
 
+/* Expand / collapse a finished job card */
+.btn-expand {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 2px 6px;
+  font-size: var(--t-11);
+  cursor: pointer;
+  border-radius: var(--r-sm);
+  width: auto;
+}
+.btn-expand:hover { color: var(--fg-strong); background: rgba(255,255,255,0.06); }
+.job-header-toggle { cursor: pointer; }
+.job-header-collapsed { margin-bottom: 0; }
+.job-hint { color: var(--muted); }
+
+/* Remove a finished job from the list — right-aligned in its action row */
+.btn-remove {
+  margin-left: auto;
+  background: transparent;
+  color: var(--red-text);
+  border: 1px solid var(--red-bd-soft);
+  border-radius: var(--r-sm);
+  padding: 4px 12px;
+  font-size: var(--t-11);
+  cursor: pointer;
+  width: auto;
+}
+.btn-remove:hover { background: var(--red-bg-soft); }
+
+/* Remove-from-queue confirmation popup */
+.modal-dialog.modal-dialog-small { max-width: 420px; }
+.remove-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: var(--t-13);
+  cursor: pointer;
+}
+.remove-option input { width: auto; margin: 0; }
+.remove-hint { font-size: var(--t-11); color: var(--muted); margin: 8px 0 0; }
+.btn-remove-confirm { margin-left: 0; padding: 6px 16px; }
+
 /* ── Job cards ─────────────────────────────────────────────────────── */
 .job {
   background: var(--card);
@@ -722,6 +766,33 @@ button {
   margin-top: 6px;
 }
 .job-error-actions button { padding: 4px 12px; font-size: var(--t-11); width: auto; }
+.job-error-actions a.btn-secondary {
+  padding: 4px 12px;
+  font-size: var(--t-11);
+  width: auto;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.job-error-details { margin-top: 4px; }
+.job-error-details summary { cursor: pointer; opacity: 0.8; }
+.job-error-details div { margin-top: 4px; opacity: 0.85; word-break: break-word; }
+
+/* Open note / transcript (#45) */
+.job-result-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.job-result-actions button { padding: 4px 12px; font-size: var(--t-11); width: auto; }
+
+/* Waiting for an automatic retry (#91, #45) */
+.job-retry {
+  font-size: var(--t-11);
+  color: var(--muted);
+  margin-top: 6px;
+  line-height: 1.4;
+}
 
 /* ── Settings page ─────────────────────────────────────────────────── */
 body.settings-page {

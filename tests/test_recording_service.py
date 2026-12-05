@@ -246,6 +246,7 @@ def test_stop_when_save_raises_marks_job_error(service, tmp_path, monkeypatch):
     job = q.get_job(start_result["job_id"])
     assert job["status"] == "error"
     assert "Nothing was recorded" in job["error_message"]
+    assert job["error_code"] == "recording_failed"
 
 
 def test_stop_when_save_raises_still_clears_is_recording(service, tmp_path, monkeypatch):
@@ -308,6 +309,7 @@ def test_stop_when_mix_fails_keeps_partials_and_says_so(service, tmp_path, monke
     job = q.get_job(job_id)
     assert job["status"] == "error"
     assert "raw audio was kept" in job["error_message"]
+    assert job["error_code"] == "audio_convert"
     assert os.path.exists(system_path) and os.path.exists(mic_path)
 
 
@@ -359,6 +361,7 @@ def test_start_failure_marks_job_error(service, tmp_path, monkeypatch):
     assert jobs[0]["status"] == "error"
     assert jobs[0]["label"] == "Test"
     assert "mic busy" in jobs[0]["error_message"]
+    assert jobs[0]["error_code"] == "recording_failed"
 
 
 # ------------------------------------------------------------------
@@ -476,6 +479,7 @@ def test_salvage_failure_keeps_partials_and_marks_error(tmp_path, monkeypatch):
     job = q.get_job(job_id)
     assert job["status"] == "error"
     assert "raw audio" in job["error_message"]
+    assert job["error_code"] == "audio_convert"
     assert os.path.exists(system_path) and os.path.exists(mic_path)
 
 

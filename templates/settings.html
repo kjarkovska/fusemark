@@ -607,7 +607,11 @@
         item.addEventListener('click', e => { e.preventDefault(); switchTab(item.dataset.tab); });
       });
 
-      switchTab('obecne');
+      // /settings#llm, /settings#data … opens that tab — used by the
+      // "fix it" buttons on failed jobs (#45).
+      const requested = location.hash.slice(1);
+      const known = Array.from(navItems).some(item => item.dataset.tab === requested);
+      switchTab(known ? requested : 'obecne');
     })();
   </script>
 </body>

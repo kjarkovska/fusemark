@@ -90,6 +90,12 @@ def route_jobs():
     for job in jobs:
         audio = job.get("audio_path") or job.get("recording_path")
         job["audio_exists"] = not audio or os.path.exists(audio)
+        # audio_exists is also true when a job never had audio (the Retry
+        # button relies on that); has_audio means "a recording is on disk now".
+        job["has_audio"] = bool(audio) and os.path.exists(audio)
+        job["audio_bytes"] = os.path.getsize(audio) if job["has_audio"] else 0
+        job["note_exists"] = bool(job.get("output_note_path")) and os.path.exists(job["output_note_path"])
+        job["transcript_exists"] = bool(job.get("transcript_path")) and os.path.exists(job["transcript_path"])
     return jsonify(jobs)
 
 
@@ -101,6 +107,49 @@ def route_jobs_clear():
 
 @bp.route("/jobs/<job_id>", methods=["DELETE"])
 def route_job_delete(job_id):
+    """Remove a finished job from the list, optionally recycling its files.
+
+    Optional JSON body {"note": bool, "transcript": bool, "audio": bool}:
+    each ticked file is moved to the Recycle Bin (restorable) first — but
+    only the path FuseMark stored for this job, and only from inside the
+    vault (note, transcript) or FuseMark's recordings folder (audio). If any
+    ticked file can't be recycled, the job is kept so the user can retry.
+    """
+    from app.notes import is_inside_vault
+    from app.utils import send_to_recycle_bin
+
+    job = q.get_job(job_id)
+    if job is None:
+        return jsonify({"ok": True})  # already gone — removing is idempotent
+    if job["status"] not in ("done", "error"):
+        return jsonify({"error": "Only finished jobs can be removed."}), 409
+
+    data = request.get_json(silent=True) or {}
+    vault_path = cfg.load().get("vault_path", "")
+    recordings_dir = os.path.join(cfg.DATA_DIR, "recordings")
+    targets = [
+        ("note", job.get("output_note_path"), vault_path),
+        ("transcript", job.get("transcript_path"), vault_path),
+        ("audio", job.get("audio_path") or job.get("recording_path"), recordings_dir),
+    ]
+
+    failed = []
+    for what, path, allowed_root in targets:
+        if not data.get(what) or not path or not os.path.exists(path):
+            continue
+        if not is_inside_vault(path, allowed_root):
+            logger.warning("Refusing to recycle %s outside %s: %s", what, allowed_root, path)
+            failed.append(what)
+            continue
+        try:
+            send_to_recycle_bin(path)
+            logger.info("Recycled %s of job %s: %s", what, job_id, path)
+        except OSError as exc:
+            logger.error("Could not recycle %s of job %s: %s", what, job_id, exc)
+            failed.append(what)
+
+    if failed:
+        return jsonify({"ok": False, "failed": failed}), 500
     q.delete_job(job_id)
     return jsonify({"ok": True})
 
@@ -127,7 +176,41 @@ def route_job_retry(job_id):
                                          "(is ffmpeg installed?). The audio is kept — try again "
                                          "after fixing the cause."}), 409
 
-    q.update_job(job_id, status="queued", error_message=None, retry_count=0)
+    q.update_job(job_id, status="queued", error_message=None, error_code=None, retry_count=0)
+    return jsonify({"ok": True})
+
+
+_OPENABLE = {"note": "output_note_path", "transcript": "transcript_path"}
+
+
+@bp.route("/jobs/<job_id>/open", methods=["POST"])
+def route_job_open(job_id):
+    """Open a job's note or transcript in the notes app (#45).
+
+    body {"what": "note" | "transcript"}. Only the path FuseMark stored for
+    the job is opened, and only if it is still inside the configured vault.
+    """
+    from app.notes import is_inside_vault, open_in_notes_app
+
+    job = q.get_job(job_id)
+    if job is None:
+        return jsonify({"error": "Job not found"}), 404
+    data = request.get_json(silent=True) or {}
+    column = _OPENABLE.get(data.get("what"))
+    if column is None:
+        return jsonify({"error": "what must be 'note' or 'transcript'"}), 400
+
+    path = job.get(column)
+    if not path or not os.path.exists(path):
+        return jsonify({"error": "file_missing"}), 404
+    vault_path = cfg.load().get("vault_path", "")
+    if not is_inside_vault(path, vault_path):
+        return jsonify({"error": "outside_vault"}), 403
+    try:
+        open_in_notes_app(path, vault_path)
+    except OSError as exc:
+        logger.error("Could not open %s for job %s: %s", column, job_id, exc)
+        return jsonify({"error": "open_failed"}), 500
     return jsonify({"ok": True})
 
 
