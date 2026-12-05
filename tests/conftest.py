@@ -2,6 +2,22 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _isolate_user_data(tmp_path_factory, monkeypatch):
+    r"""Point every test at a throwaway data dir, never the real
+    %APPDATA%\FuseMark. A test that forgot the db_path / CONFIG_PATH
+    fixtures once wrote a stray 'recording' job into the maintainer's real
+    jobs.db; with this, such a test fails (uninitialised DB) instead."""
+    import app.config as cfg
+    import app.glossary as glossary
+    import app.queue as q
+    root = tmp_path_factory.mktemp("appdata")
+    monkeypatch.setattr(cfg, "DATA_DIR", str(root))
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(root / "config.json"))
+    monkeypatch.setattr(q, "DB_PATH", str(root / "jobs.db"))
+    monkeypatch.setattr(glossary, "DATA_DIR", str(root))
+
+
+@pytest.fixture(autouse=True)
 def _ffmpeg_available(monkeypatch):
     """RecordingService.start() refuses to record without ffmpeg (#88).
     Tests mock the Recorder and never run ffmpeg, so report it as present

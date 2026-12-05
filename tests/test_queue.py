@@ -248,3 +248,12 @@ def test_generate_notes_migration_backfills_existing_rows(tmp_path, monkeypatch)
         con.execute("INSERT INTO jobs (id, created_at, status, updated_at) VALUES ('old', 'x', 'done', 'x')")
     q.init_db()
     assert q.get_job("old")["generate_notes"] == 1
+
+
+def test_tests_never_touch_the_real_data_dir():
+    """Guard for conftest._isolate_user_data."""
+    import os
+    import app.config as cfg
+    real = os.path.join(os.environ.get("APPDATA", ""), "FuseMark")
+    for path in (q.DB_PATH, cfg.CONFIG_PATH, cfg.DATA_DIR):
+        assert not os.path.normcase(path).startswith(os.path.normcase(real))

@@ -92,9 +92,10 @@ def test_supported_languages_auto_detect_name():
     assert auto["name"] == "Auto-detect"
 
 
-def test_data_dir_is_under_appdata():
+def test_data_dir_is_under_appdata(monkeypatch):
     import os
     import app.config as cfg
+    monkeypatch.undo()  # see the real default, not conftest's throwaway dir
     appdata = os.environ.get("APPDATA", "")
     assert appdata, "APPDATA env var not set"
     assert cfg.DATA_DIR.startswith(appdata)
