@@ -21,6 +21,7 @@ start_fusemark.vbs
 coverage.json
 .pytest_cache/
 htmlcov/
+screenshots/
 
 # Packaging artifacts (bundled at build time, not committed)
 installer/ffmpeg/*.exe
