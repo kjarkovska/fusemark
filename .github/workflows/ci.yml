@@ -52,3 +52,39 @@ jobs:
 
       - name: Test (static/app.js)
         run: node --test tests/js
+
+  # Screenshots of the key screens in en/cs, attached to the run as an
+  # artifact for review (#123). Fails only on hard breakage: JS/console
+  # errors, failed requests, or labels rendered as "undefined".
+  ui-screenshots:
+    runs-on: windows-latest   # same Chromium family as the app's WebView2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install chromium
+
+      - name: Screenshots
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tests/ui/screenshots.py --out ui-screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ui-screenshots
+          retention-days: 14
