@@ -231,3 +231,20 @@ def test_list_jobs_has_transcript_false_treats_empty_string_as_no_transcript(db_
     result = q.list_jobs(status="queued", has_transcript=False)
     ids = [r["id"] for r in result]
     assert j in ids
+
+
+def test_new_jobs_want_notes_by_default(db_path):
+    """#82: the generate_notes column defaults to 1, so existing behaviour is kept."""
+    job_id = q.create_job(label="x")
+    assert q.get_job(job_id)["generate_notes"] == 1
+
+
+def test_generate_notes_migration_backfills_existing_rows(tmp_path, monkeypatch):
+    import sqlite3
+    path = str(tmp_path / "old.db")
+    monkeypatch.setattr(q, "DB_PATH", path)
+    with sqlite3.connect(path) as con:   # a database from before #82
+        con.execute(q.CREATE_TABLE)
+        con.execute("INSERT INTO jobs (id, created_at, status, updated_at) VALUES ('old', 'x', 'done', 'x')")
+    q.init_db()
+    assert q.get_job("old")["generate_notes"] == 1

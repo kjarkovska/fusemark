@@ -26,6 +26,7 @@ from flask import Flask, jsonify, request
 # asset needs the correct Content-Type regardless of host registry state.
 mimetypes.add_type("font/woff2", ".woff2")
 
+from app import config as cfg
 from app import queue as q
 from app.recorder import Recorder  # noqa: F401 — re-exported; patch target for app/routes/wizard.py tests
 from app.recording_service import RecordingService
@@ -84,8 +85,13 @@ def set_on_recording(callback):
 # Recording control — thin wrappers so main.py needs no changes
 # ------------------------------------------------------------------
 
-def start_recording(label="", folder="", template=""):
-    result = _recording_service.start(label=label, folder=folder, template=template)
+def start_recording(label="", folder="", template="", generate_notes=None):
+    # None = no per-meeting choice (e.g. started from the tray): use the
+    # Settings default for what a recording produces (#82).
+    if generate_notes is None:
+        generate_notes = cfg.load().get("generate_notes_default", True)
+    result = _recording_service.start(label=label, folder=folder, template=template,
+                                      generate_notes=bool(generate_notes))
     if "error" in result:
         return result, 400
     return result

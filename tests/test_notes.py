@@ -1,3 +1,4 @@
+import pytest
 import os
 
 import app.notes as notes
@@ -178,3 +179,22 @@ def test_open_in_notes_app_uses_default_handler_otherwise(tmp_path):
     with patch("app.notes.os.startfile", create=True) as mock_start:
         open_in_notes_app(note, str(tmp_path))
     mock_start.assert_called_once_with(note)
+
+
+# ------------------------------------------------------------------
+# save_transcript() — scratch notes appended (#82)
+# ------------------------------------------------------------------
+
+def test_save_transcript_appends_scratch_notes_under_heading(tmp_path):
+    from app.notes import save_transcript
+    path = save_transcript("Hello world", "Sync", str(tmp_path), date_str="2026-12-06",
+                           scratch_notes="  ask Petr about SAP \n", notes_heading="My notes")
+    text = open(path, encoding="utf-8").read()
+    assert text == "# 2026-12-06 Sync\n\nHello world\n\n## My notes\n\nask Petr about SAP\n"
+
+
+@pytest.mark.parametrize("scratch", ["", "   \n", None])
+def test_save_transcript_without_scratch_notes_has_no_section(tmp_path, scratch):
+    from app.notes import save_transcript
+    path = save_transcript("Hello", "Sync", str(tmp_path), date_str="2026-12-06", scratch_notes=scratch)
+    assert "##" not in open(path, encoding="utf-8").read()

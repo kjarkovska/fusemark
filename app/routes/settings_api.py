@@ -48,6 +48,8 @@ def route_settings_save():
             config["check_updates"] = bool(data["check_updates"])
         if "glossary_suggestions" in data:
             config["glossary_suggestions"] = bool(data["glossary_suggestions"])
+        if "generate_notes_default" in data:
+            config["generate_notes_default"] = bool(data["generate_notes_default"])
         cfg.save(config)
     return jsonify({"ok": True})
 

@@ -67,6 +67,9 @@ def route_import_audio():
     audio_path = os.path.join(recordings_dir, f"{job_id}{ext}")
     file.save(audio_path)
 
+    flag = data.get("generate_notes")
+    generate_notes = (cfg.load().get("generate_notes_default", True) if flag is None
+                      else flag.lower() in ("1", "true", "on", "yes"))
     q.update_job(
         job_id,
         audio_path=audio_path,
@@ -74,6 +77,7 @@ def route_import_audio():
         template=data.get("template") or None,
         meeting_date=data.get("meeting_date") or None,
         scratch_notes=data.get("scratch_notes") or None,
+        generate_notes=1 if generate_notes else 0,
     )
     q.set_status(job_id, "queued")
 
@@ -177,6 +181,27 @@ def route_job_retry(job_id):
                                          "after fixing the cause."}), 409
 
     q.update_job(job_id, status="queued", error_message=None, error_code=None, retry_count=0)
+    return jsonify({"ok": True})
+
+
+@bp.route("/jobs/<job_id>/generate-notes", methods=["POST"])
+def route_job_generate_notes(job_id):
+    """Turn a finished transcript-only job into a note (#82).
+
+    Re-queues the job with generate_notes=1; it already has a transcript, so
+    the import (generate-only) track picks it up — no second transcription.
+    """
+    from app.llm import has_api_key
+
+    job = q.get_job(job_id)
+    if job is None:
+        return jsonify({"error": "Job not found"}), 404
+    if job["status"] != "done" or job.get("output_note_path") or not (job.get("transcript") or "").strip():
+        return jsonify({"error": "Only a finished transcript-only job can get notes."}), 409
+    if not has_api_key():
+        return jsonify({"error": "no_api_key"}), 400
+    q.update_job(job_id, status="queued", generate_notes=1, retry_count=0,
+                 error_message=None, error_code=None)
     return jsonify({"ok": True})
 
 

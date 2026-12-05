@@ -37,13 +37,15 @@ async function startRecording() {
   const label = document.getElementById('label')?.value || '';
   const folder = document.getElementById('folder')?.value || 'Other';
   const template = document.getElementById('template')?.value || '';
+  const notesBox = document.getElementById('generate-notes');
 
   recordingRequestPending = true;
   try {
     const res = await fetch('/start', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({label, folder, template}),
+      body: JSON.stringify({label, folder, template,
+                            ...(notesBox ? {generate_notes: notesBox.checked} : {})}),
     });
 
     if (!res.ok) {
@@ -361,6 +363,54 @@ function collapsedHint(job) {
   return parts.join(' · ');
 }
 
+// --- Transcript-only mode (#82) ----------------------------------------
+
+// generate_notes is NULL only on rows from before the column existed.
+function wantsNotes(job) {
+  return job.generate_notes !== 0;
+}
+
+// A finished job's outcome, derived from what it produced — not a status.
+function outcomeLabel(job) {
+  if (job.output_note_path) return window.STRINGS.outcome_note;
+  if (job.transcript_path) return window.STRINGS.outcome_transcript;
+  return statusLabel(job.status);
+}
+
+// What an unfinished job will end with: "→ transcript only" / "→ then notes".
+function planLabel(job) {
+  if (!['queued', 'transcribing', 'generating', 'recording'].includes(job.status)) return '';
+  return wantsNotes(job) ? window.STRINGS.plan_then_notes : window.STRINGS.plan_transcript_only;
+}
+
+// A finished transcript-only job can be turned into a note later.
+function canGenerateNotes(job) {
+  return job.status === 'done' && !job.output_note_path && !!job.transcript_path;
+}
+
+function updateNotesFields(prefix) {
+  const box = document.getElementById(`${prefix}generate-notes`);
+  if (!box) return;
+  const fields = document.getElementById(prefix ? 'audio-notes-fields' : 'notes-fields');
+  if (fields) fields.classList.toggle('notes-fields-off', !box.checked);
+  const hint = document.getElementById(`${prefix}stays-local`);
+  if (hint) hint.style.display = box.checked ? 'none' : '';
+}
+
+async function generateNotes(jobId) {
+  const res = await fetch(`/jobs/${jobId}/generate-notes`, {method: 'POST'});
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    if (err.error === 'no_api_key') {
+      if (confirm(window.STRINGS.msg_generate_needs_key)) window.location.href = '/settings#llm';
+    } else {
+      alert(window.STRINGS.msg_error_prefix + (err.error || res.status));
+    }
+    return;
+  }
+  refreshJobs();
+}
+
 function renderJob(job) {
   const date = formatLocalDate(job.created_at);
   const progress = progressFromJob(job);
@@ -368,7 +418,10 @@ function renderJob(job) {
   const isDeletable = job.status === 'done' || job.status === 'error';
   const isError = job.status === 'error';
 
-  const pill = `<span class="job-status status-${job.status}">${statusLabel(job.status)}</span>`;
+  const pill = `<span class="job-status status-${job.status}">${
+    job.status === 'done' ? outcomeLabel(job) : statusLabel(job.status)}</span>`;
+  const plan = planLabel(job);
+  const planHint = plan ? ` <span class="job-plan">${esc(plan)}</span>` : '';
 
   const expanded = isJobExpanded(job);
   const hint = isDeletable && !expanded ? collapsedHint(job) : '';
@@ -386,7 +439,7 @@ function renderJob(job) {
     ? `<div class="job-header-row">
          <div>
            <div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
-           <div class="job-date">${date}</div>
+           <div class="job-date">${date}${planHint}</div>
          </div>
          ${pill}
        </div>`
@@ -399,7 +452,7 @@ function renderJob(job) {
          <div style="display:flex;align-items:center;gap:6px">${pill}${toggle}</div>
        </div>`
     : `<div class="job-label">${esc(job.label || window.STRINGS.job_default_label)}</div>
-       <div class="job-date">${date}</div>
+       <div class="job-date">${date}${planHint}</div>
        <div class="job-pill-bottom">${pill}</div>`;
 
   let progressLabel = '';
@@ -446,6 +499,7 @@ function renderJob(job) {
     ? `<div class="job-result-actions">${
         openBtn('note', job.output_note_path, job.note_exists, window.STRINGS.btn_open_note)}${
         openBtn('transcript', job.transcript_path, job.transcript_exists, window.STRINGS.btn_open_transcript)}${
+        canGenerateNotes(job) ? `<button class="btn-secondary" onclick="generateNotes('${job.id}')">${window.STRINGS.btn_generate_notes}</button>` : ''}${
         isError ? '' : removeBtn}</div>`
     : '';
 
@@ -719,6 +773,8 @@ function esc(str) {
 // ------------------------------------------------------------------
 
 document.addEventListener('DOMContentLoaded', async () => {
+  updateNotesFields('');
+  updateNotesFields('audio-');
   // Restore recording state after page reload, then keep it in sync with
   // recordings started/stopped from the tray (#80).
   await syncRecordingState();
@@ -796,6 +852,8 @@ async function submitAudioImport() {
   fd.append('template', document.getElementById('audio-template').value || '');
   fd.append('meeting_date', document.getElementById('audio-date').value || '');
   fd.append('scratch_notes', document.getElementById('audio-scratch').value.trim());
+  const audioNotes = document.getElementById('audio-generate-notes');
+  if (audioNotes) fd.append('generate_notes', audioNotes.checked ? '1' : '0');
   const res = await fetch('/import-audio', {method: 'POST', body: fd});
   if (!res.ok) {
     const err = await res.json();
@@ -866,6 +924,10 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     esc,
     errorInfo,
+    wantsNotes,
+    outcomeLabel,
+    planLabel,
+    canGenerateNotes,
     removableFiles,
     formatBytes,
     isJobExpanded,
