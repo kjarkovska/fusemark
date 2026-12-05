@@ -425,8 +425,13 @@ function renderJob(job) {
   const fixBtn = isError && info.action
     ? `<a class="btn-secondary" href="${info.action.href}">${esc(info.action.label)}</a>`
     : '';
+  // Remove from the list (not from the vault) — only inside an expanded card,
+  // right-aligned in the card's last action row.
+  const removeBtn = isDeletable
+    ? `<button class="btn-remove" onclick="deleteJob('${job.id}')" title="${esc(window.STRINGS.title_remove_job)}">${window.STRINGS.btn_remove_job}</button>`
+    : '';
   const errorActions = isError
-    ? `<div class="job-error-actions">${fixBtn}${retryBtn}</div>`
+    ? `<div class="job-error-actions">${fixBtn}${retryBtn}${removeBtn}</div>`
     : '';
 
   const retryText = retryInfo(job);
@@ -437,10 +442,11 @@ function renderJob(job) {
   const openBtn = (what, path, exists, label) => path
     ? `<button class="btn-secondary" onclick="openJobFile('${job.id}', '${what}')"${exists ? '' : ` disabled title="${esc(window.STRINGS.msg_file_missing)}"`}>${label}</button>`
     : '';
-  const resultActions = isDeletable && (job.output_note_path || job.transcript_path)
+  const resultActions = (job.status === 'done') || (isError && (job.output_note_path || job.transcript_path))
     ? `<div class="job-result-actions">${
         openBtn('note', job.output_note_path, job.note_exists, window.STRINGS.btn_open_note)}${
-        openBtn('transcript', job.transcript_path, job.transcript_exists, window.STRINGS.btn_open_transcript)}</div>`
+        openBtn('transcript', job.transcript_path, job.transcript_exists, window.STRINGS.btn_open_transcript)}${
+        isError ? '' : removeBtn}</div>`
     : '';
 
   const contextField = (!isDeletable && !isActive)
@@ -587,6 +593,12 @@ async function audioDecision(jobId, keep) {
 
 async function clearCompleted() {
   await fetch('/jobs', {method: 'DELETE'});
+  refreshJobs();
+}
+
+async function deleteJob(jobId) {
+  await fetch(`/jobs/${jobId}`, {method: 'DELETE'});
+  delete jobExpanded[jobId];
   refreshJobs();
 }
 
