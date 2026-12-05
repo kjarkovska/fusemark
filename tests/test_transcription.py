@@ -173,49 +173,6 @@ def test_transcribe_local_glossary_used_as_initial_prompt(tmp_path):
     assert kwargs["initial_prompt"] == "Jira, PR, Confluence"
 
 
-def _run_local(tmp_path, mock_model, glossary_prompt="", hotwords=""):
-    audio = tmp_path / "audio.mp3"
-    audio.write_bytes(b"fake")
-    with patch("app.transcription.local.cfg") as mock_cfg, \
-         patch("app.transcription.local._load_model", return_value=mock_model):
-        mock_cfg.load.return_value = {
-            "whisper_model": "large-v3-turbo",
-            "whisper_model_dir": "/models",
-        }
-        transcribe_local(str(audio), "cs", None, glossary_prompt, hotwords=hotwords)
-    _, kwargs = mock_model.transcribe.call_args
-    return kwargs
-
-
-def test_transcribe_local_passes_hotwords(tmp_path):
-    """#90: initial_prompt only seeds the first window; hotwords apply to all."""
-    kwargs = _run_local(tmp_path, _make_mock_model(), "Jira, Yira", hotwords="Jira")
-    assert kwargs["hotwords"] == "Jira"
-    assert kwargs["initial_prompt"] == "Jira, Yira"
-
-
-def test_transcribe_local_empty_hotwords_passed_as_none(tmp_path):
-    kwargs = _run_local(tmp_path, _make_mock_model())
-    assert kwargs["hotwords"] is None
-
-
-def test_transcribe_local_warns_when_hotwords_exceed_budget(tmp_path, caplog):
-    from app.transcription import local
-    model = _make_mock_model()
-    model.hf_tokenizer.encode.return_value.ids = list(range(local.PROMPT_TOKEN_BUDGET + 1))
-    with caplog.at_level("WARNING", logger="app.transcription.local"):
-        _run_local(tmp_path, model, hotwords="lots, of, terms")
-    assert "only uses the first" in caplog.text
-
-
-def test_transcribe_local_no_warning_within_budget(tmp_path, caplog):
-    model = _make_mock_model()
-    model.hf_tokenizer.encode.return_value.ids = [1, 2, 3]
-    with caplog.at_level("WARNING", logger="app.transcription.local"):
-        _run_local(tmp_path, model, hotwords="Jira")
-    assert "only uses the first" not in caplog.text
-
-
 # ------------------------------------------------------------------
 # transcribe_local() — transcript assembly
 # ------------------------------------------------------------------
@@ -280,7 +237,6 @@ def test_dispatcher_whisper_local_calls_transcribe_local(tmp_path):
 
     with patch("app.transcription.cfg") as mock_cfg, \
          patch("app.transcription.build_whisper_prompt", return_value="hint"), \
-         patch("app.transcription.build_whisper_hotwords", return_value="Jira"), \
          patch("app.transcription.local.transcribe_local", return_value="result") as mock_local:
         mock_cfg.load.return_value = {
             "transcription_provider": "whisper_local",
@@ -288,7 +244,7 @@ def test_dispatcher_whisper_local_calls_transcribe_local(tmp_path):
         }
         result = transcribe(str(audio), job_id="job-1")
 
-    mock_local.assert_called_once_with(str(audio), "en", "job-1", "hint", hotwords="Jira")
+    mock_local.assert_called_once_with(str(audio), "en", "job-1", "hint")
     assert result == "result"
 
 
@@ -300,7 +256,6 @@ def test_dispatcher_passes_language_from_config(tmp_path):
 
     with patch("app.transcription.cfg") as mock_cfg, \
          patch("app.transcription.build_whisper_prompt", return_value=""), \
-         patch("app.transcription.build_whisper_hotwords", return_value=""), \
          patch("app.transcription.local.transcribe_local", return_value="") as mock_local:
         mock_cfg.load.return_value = {
             "transcription_provider": "whisper_local",
@@ -324,12 +279,8 @@ def test_transcribe_callable_alias_is_defined():
 def test_transcribe_local_signature_matches_contract():
     import inspect
     from app.transcription.local import transcribe_local
-    sig = inspect.signature(transcribe_local)
-    params = list(sig.parameters)
-    # The four contract args come first; hotwords is an optional extra.
-    assert params[:4] == ["audio_path", "language", "job_id", "glossary_prompt"]
-    assert params[4:] == ["hotwords"]
-    assert sig.parameters["hotwords"].default == ""
+    params = list(inspect.signature(transcribe_local).parameters)
+    assert params == ["audio_path", "language", "job_id", "glossary_prompt"]
 
 
 def test_transcription_dispatcher_return_type_annotated():

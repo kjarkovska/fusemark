@@ -8,7 +8,6 @@ Public API (all backward-compatible):
   - glossary_path()       — resolve the current glossary file path
   - load()                — return {"terms": [...]} from the Markdown table
   - build_whisper_prompt() — canonical terms + aliases as a Whisper hint string
-  - build_whisper_hotwords() — canonical terms only, for every-window hotwords
   - add_terms(new_terms)  — append new terms, deduplicate by canonical name/alias;
                             only the table's rows are added to — the rest of the
                             file (notes, frontmatter, extra columns) is kept
@@ -261,23 +260,6 @@ def build_whisper_prompt():
         parts.append(term["canonical"])
         parts.extend(term.get("aliases", []))
     return ", ".join(parts)
-
-
-def build_whisper_hotwords():
-    """
-    Canonical glossary terms only, for faster-whisper's ``hotwords=``.
-
-    Unlike initial_prompt (which only seeds the first ~30 s window),
-    hotwords are prepended to every window's prompt, so the correct
-    spellings keep steering recognition for the whole meeting (#90).
-    Aliases are left out on purpose: they're the misrecognitions, and
-    repeating them in every window would nudge Whisper toward them — the
-    LLM step already maps aliases back to the canonical form.
-
-    Example output: "Jira, PR"
-    """
-    terms = load().get("terms", [])
-    return ", ".join(t["canonical"] for t in terms if t.get("canonical"))
 
 
 def _normalize_term(raw) -> dict | None:

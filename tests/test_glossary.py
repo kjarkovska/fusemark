@@ -87,18 +87,6 @@ def test_build_prompt_formats_terms(vault, patched_path):
     assert "pé er" in result
 
 
-def test_build_hotwords_is_canonical_only(vault, patched_path):
-    _write_glossary(vault, [
-        {"canonical": "Jira", "aliases": ["Yira", "Džira"], "context": "", "type": ""},
-        {"canonical": "PR", "aliases": ["pé er"], "context": "", "type": ""},
-    ])
-    assert gl.build_whisper_hotwords() == "Jira, PR"
-
-
-def test_build_hotwords_empty(patched_path):
-    assert gl.build_whisper_hotwords() == ""
-
-
 # ------------------------------------------------------------------
 # add_terms()
 # ------------------------------------------------------------------
