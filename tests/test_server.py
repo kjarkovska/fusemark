@@ -699,7 +699,7 @@ def test_start_route_creates_job(flask_client, monkeypatch):
     assert r.status_code == 200
     # No per-meeting choice sent → the Settings default (notes on) applies (#82).
     mock_svc.start.assert_called_once_with(label="Stand-up", folder="Other", template="",
-                                           generate_notes=True)
+                                           generate_notes=True, meeting_language=None)
 
 
 def test_start_route_already_recording_returns_400(flask_client, monkeypatch):
@@ -722,7 +722,7 @@ def test_start_route_saves_template(flask_client, monkeypatch):
         content_type="application/json",
     )
     mock_svc.start.assert_called_once_with(label="x", folder="Other", template="Meeting",
-                                           generate_notes=True)
+                                           generate_notes=True, meeting_language=None)
 
 
 # ------------------------------------------------------------------
@@ -2226,3 +2226,67 @@ def test_index_shows_import_transcript_with_key(flask_client, tmp_path, monkeypa
     monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
     html = flask_client.get("/").get_data(as_text=True)
     assert "openImportModal()" in html
+
+
+# ------------------------------------------------------------------
+# Meeting / notes language (#116)
+# ------------------------------------------------------------------
+
+def test_start_route_passes_valid_meeting_language(flask_client, monkeypatch):
+    from app import server
+    svc = MagicMock()
+    svc.start.return_value = {"ok": True, "job_id": "j"}
+    monkeypatch.setattr(server, "_recording_service", svc)
+    flask_client.post("/start", data=json.dumps({"meeting_language": "en"}), content_type="application/json")
+    assert svc.start.call_args.kwargs["meeting_language"] == "en"
+
+
+def test_start_route_ignores_unknown_meeting_language(flask_client, monkeypatch):
+    from app import server
+    svc = MagicMock()
+    svc.start.return_value = {"ok": True, "job_id": "j"}
+    monkeypatch.setattr(server, "_recording_service", svc)
+    flask_client.post("/start", data=json.dumps({"meeting_language": "xx"}), content_type="application/json")
+    assert svc.start.call_args.kwargs["meeting_language"] is None
+
+
+def test_import_audio_stores_meeting_language(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    data = {"audio": (io.BytesIO(b"\x00" * 16), "clip.wav"), "meeting_language": "en"}
+    r = flask_client.post("/import-audio", data=data, content_type="multipart/form-data")
+    assert q.get_job(r.get_json()["job_id"])["meeting_language"] == "en"
+
+
+def test_settings_save_meeting_and_notes_language(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch)
+    flask_client.post("/settings/save", data=json.dumps({"language": "cs", "notes_language": "en"}),
+                      content_type="application/json")
+    saved = cfg.load()
+    assert saved["language"] == "cs"
+    assert saved["language_name"] == "Czech"
+    assert saved["notes_language"] == "en"
+
+
+def test_settings_save_rejects_bad_language_values(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, language="cs", notes_language="same")
+    flask_client.post("/settings/save", data=json.dumps({"language": "xx", "notes_language": "auto"}),
+                      content_type="application/json")
+    saved = cfg.load()
+    assert saved["language"] == "cs"
+    assert saved["notes_language"] == "same"
+
+
+def test_wizard_complete_saves_meeting_language(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, language="cs")
+    flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": False, "language": "en",
+        "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert cfg.load()["language"] == "en"
+
+
+def test_index_preselects_settings_meeting_language(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, language="en", ui_language="cs")
+    html = flask_client.get("/").get_data(as_text=True)
+    assert 'id="meeting-language"' in html
+    assert '<option value="en" selected>Angličtina</option>' in html

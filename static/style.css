@@ -498,21 +498,23 @@ body:has(#recorder.is-recording) .left-panel {
   min-width: 0;
 }
 
-/* "Generate AI notes" per-meeting checkbox (#82) */
-.notes-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+/* Meeting language + "Generate AI notes" row (#82, #116): same two-column
+   field-row as Folder/Template. The checkbox cell sits at the bottom of its
+   column and its label has the select's exact box height (same font size,
+   padding and a transparent border), so the checkbox is centred on the
+   select whatever the label/font metrics. */
+.notes-toggle-cell { justify-content: flex-end; }
 .notes-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: var(--t-13);
+  padding: 8px 0;
+  border: 1px solid transparent;
   cursor: pointer;
 }
 .notes-toggle input { width: auto; margin: 0; }
+.stays-local-row { margin-top: -8px; }
 .stays-local-hint { font-size: var(--t-11); color: var(--muted); }
 .notes-fields-off { opacity: 0.45; }
 .notes-fields-off select { pointer-events: none; }
@@ -898,6 +900,8 @@ body.settings-page {
 }
 
 .settings-section { display: flex; flex-direction: column; gap: 12px; }
+/* A wrapper inside a section (e.g. notes-only) keeps the section's rhythm. */
+.settings-section > .notes-only { display: flex; flex-direction: column; gap: 12px; }
 
 .group-heading {
   font-size: var(--t-11);
@@ -924,6 +928,56 @@ body.settings-page {
 .model-dl-msg.status-ok   { color: var(--green-text); }
 .model-dl-msg.status-warn { color: var(--warn); }
 .model-dl-msg.status-busy { color: var(--muted); }
+
+/* Two-column field grid in Settings (#116). Fields hidden with display:none
+   drop out of the flow, so transcript-only mode packs the rest leftwards. */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  align-items: start;
+}
+/* Grid items default to min-width:auto, so a long option (audio device
+   names) would stretch its column; keep columns equal and ellipsize. */
+.settings-grid > * { min-width: 0; }
+.settings-grid select { text-overflow: ellipsis; }
+
+/* Label + info icon; the explanation opens on hover or keyboard focus. */
+.label-with-tip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.label-with-tip label { font-size: var(--t-13); color: var(--muted); }
+.info-tip {
+  display: inline-flex;
+  color: var(--muted);
+  cursor: help;
+  border-radius: 50%;
+  outline: none;
+}
+.info-tip:hover, .info-tip:focus-visible { color: var(--fg); }
+.info-tip:focus-visible { box-shadow: 0 0 0 2px var(--blue-text); }
+.info-tip-text {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(320px, 100%);
+  padding: 8px 10px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font-size: var(--t-11);
+  line-height: 1.5;
+  color: var(--fg);
+  cursor: auto;
+}
+.info-tip:hover .info-tip-text, .info-tip:focus .info-tip-text { display: block; }
 
 .field-hint {
   font-size: var(--t-11);

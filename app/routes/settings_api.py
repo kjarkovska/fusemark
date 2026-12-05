@@ -35,11 +35,12 @@ def route_settings_save():
                 config[key] = data[key]
         config.update(devices)
         lang_code = data.get("language")
-        if lang_code:
+        if lang_code and cfg.language_code_valid(lang_code):
             config["language"] = lang_code
-            lang_entry = next((l for l in cfg.SUPPORTED_LANGUAGES if l["code"] == lang_code), None)
-            if lang_entry:
-                config["language_name"] = lang_entry["name"]
+            config["language_name"] = cfg.language_name(lang_code)
+        notes_lang = data.get("notes_language")
+        if notes_lang == "same" or cfg.language_code_valid(notes_lang, allow_auto=False):
+            config["notes_language"] = notes_lang
         if "auto_delete_recordings" in data:
             config["auto_delete_recordings"] = bool(data["auto_delete_recordings"])
         if max_gb is not None:

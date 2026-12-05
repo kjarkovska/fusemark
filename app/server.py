@@ -40,6 +40,9 @@ app = Flask(
     static_folder=os.path.join(_BASE, "static"),
 )
 
+# Language pickers on the recorder, audio import, Settings and wizard (#116).
+app.jinja_env.globals["languages"] = cfg.SUPPORTED_LANGUAGES
+
 # Cap request bodies (mainly audio uploads) to guard against disk-fill / OOM.
 app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024  # 500 MB
 
@@ -85,13 +88,14 @@ def set_on_recording(callback):
 # Recording control — thin wrappers so main.py needs no changes
 # ------------------------------------------------------------------
 
-def start_recording(label="", folder="", template="", generate_notes=None):
+def start_recording(label="", folder="", template="", generate_notes=None, meeting_language=None):
     # None = no per-meeting choice (e.g. started from the tray): use the
     # Settings default for what a recording produces (#82).
     if generate_notes is None:
         generate_notes = cfg.load().get("generate_notes_default", True)
     result = _recording_service.start(label=label, folder=folder, template=template,
-                                      generate_notes=bool(generate_notes))
+                                      generate_notes=bool(generate_notes),
+                                      meeting_language=meeting_language)
     if "error" in result:
         return result, 400
     return result

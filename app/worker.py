@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 from app import error_codes
 from app import queue as q
 from app import config as cfg
+from app.config import notes_language_name
 from app.exceptions import ModelNotReadyError, LLMRateLimitError, LLMTransientError
 from app.transcription import transcribe
 from app.llm import generate_notes, suggest_glossary_terms
@@ -184,7 +185,8 @@ class Worker:
             audio_path = job.get("audio_path") or job.get("recording_path")
             if not audio_path:
                 raise ValueError("Job has no audio_path to transcribe.")
-            transcript = transcribe(audio_path, job_id=job_id)
+            transcript = transcribe(audio_path, job_id=job_id,
+                                    language=job.get("meeting_language") or None)
             q.update_job(job_id, transcript=transcript)
         finally:
             if self.on_transcribing:
@@ -215,7 +217,9 @@ class Worker:
                 folder=job.get("folder", "Other"),
                 scratch_notes=job.get("scratch_notes", "") or "",
                 extra_context=job.get("extra_context", "") or "",
-                language=config.get("language_name", "Czech"),
+                language=notes_language_name(
+                    job.get("meeting_language") or config.get("language", "cs"),
+                    config.get("notes_language", "same")),
                 date_str=date_str,
                 custom_template=custom_template,
                 template_instructions=template_instructions,

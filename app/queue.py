@@ -93,6 +93,8 @@ def init_db():
             ("next_attempt_at", "ALTER TABLE jobs ADD COLUMN next_attempt_at TEXT"),
             ("error_code",      "ALTER TABLE jobs ADD COLUMN error_code TEXT"),
             ("generate_notes",  "ALTER TABLE jobs ADD COLUMN generate_notes INTEGER NOT NULL DEFAULT 1"),
+            # Per-meeting language override (#116); NULL = use Settings.
+            ("meeting_language", "ALTER TABLE jobs ADD COLUMN meeting_language TEXT"),
         ]
         for col, sql in migrations:
             if col not in existing_cols:

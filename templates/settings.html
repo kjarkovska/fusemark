@@ -1,4 +1,14 @@
 <!DOCTYPE html>
+{# Field label with an info icon; the hint opens on hover/focus (Escape closes). #}
+{% macro info_label(for_id, label, hint) -%}
+<div class="label-with-tip">
+              <label for="{{ for_id }}">{{ label }}</label>
+              <span class="info-tip" tabindex="0" role="button" aria-label="{{ hint }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span class="info-tip-text" role="tooltip">{{ hint }}</span>
+              </span>
+            </div>
+{%- endmacro %}
 <html lang="{{ config.ui_language or 'en' }}">
 <head>
   <meta charset="UTF-8">
@@ -76,11 +86,13 @@
             </label>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_ui_language }}</div>
+          <div class="settings-grid">
           <div class="field">
             <select id="ui_language">
               <option value="en" {% if config.ui_language == 'en' %}selected{% endif %}>{{ t.opt_lang_en }}</option>
               <option value="cs" {% if config.ui_language == 'cs' %}selected{% endif %}>{{ t.opt_lang_cs }}</option>
             </select>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.wizard_group_setup }}</div>
           <div class="field">
@@ -142,6 +154,7 @@
         <!-- Audio -->
         <section data-section="zvuk" class="settings-section">
           <div class="group-heading">{{ t.group_audio }}</div>
+          <div class="settings-grid">
           <div class="field">
             <label>{{ t.label_output_device }}</label>
             <select id="output_device">
@@ -168,11 +181,13 @@
               {% endfor %}
             </select>
           </div>
+          </div>
         </section>
 
         <!-- LLM -->
         <section data-section="llm" class="settings-section">
           <div class="group-heading">{{ t.group_llm_transcription }}</div>
+          <div class="settings-grid">
           <div class="field">
             <label>{{ t.label_output_mode }}</label>
             <select id="generate_notes_default" onchange="updateOutputMode()">
@@ -190,10 +205,22 @@
             </select>
           </div>
           <div class="field">
-            <label>{{ t.label_transcription_language }}</label>
+            {{ info_label("language", t.label_meeting_language, t.hint_meeting_language) }}
             <select id="language">
-              <!-- populated from /api/languages -->
+              {% for l in languages %}
+              <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+              {% endfor %}
             </select>
+          </div>
+          <div class="field notes-only">
+            {{ info_label("notes_language", t.label_notes_language, t.hint_notes_language) }}
+            <select id="notes_language">
+              <option value="same">{{ t.opt_same_as_meeting }}</option>
+              {% for l in languages if l.code != 'auto' %}
+              <option value="{{ l.code }}" {% if config.notes_language == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+              {% endfor %}
+            </select>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_whisper_model }}</div>
           <input type="hidden" id="whisper_model" value="{{ config.whisper_model }}">
@@ -222,12 +249,13 @@
           </div>
           <p class="model-dir-hint">{{ t.label_model_dir }}: {{ config.whisper_model_dir }}</p>
           <div class="notes-only">
+          <div class="settings-grid">
           <div class="field">
-            <label>{{ t.label_default_template }}</label>
+            {{ info_label("default_template", t.label_default_template, t.hint_templates) }}
             <select id="default_template">
               <option value="">{{ t.opt_default_template }}</option>
             </select>
-            <p class="field-hint">{{ t.hint_templates }}</p>
+          </div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_api_keys }}</div>
           <div id="key-row-anthropic" class="field">
@@ -303,7 +331,6 @@
   <script src="/static/app.js"></script>
   <script>
     const _currentDefaultTemplate = '{{ config.default_template or "" }}';
-    const _currentLanguage = '{{ config.language or "cs" }}';
 
     fetch('/api/templates').then(r => r.json()).then(templates => {
       const sel = document.getElementById('default_template');
@@ -318,23 +345,18 @@
 
     // "Transcript only" folds away the AI provider, template and API keys —
     // hidden, not removed, so switching back keeps everything (#82).
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.activeElement?.classList.contains('info-tip')) {
+        document.activeElement.blur();
+      }
+    });
+
     function updateOutputMode() {
       const notes = document.getElementById('generate_notes_default').value === '1';
       document.querySelectorAll('.notes-only').forEach(el => { el.style.display = notes ? '' : 'none'; });
       document.getElementById('output-mode-hint').style.display = notes ? 'none' : '';
     }
     updateOutputMode();
-
-    fetch('/api/languages').then(r => r.json()).then(langs => {
-      const sel = document.getElementById('language');
-      langs.forEach(l => {
-        const opt = document.createElement('option');
-        opt.value = l.code;
-        opt.textContent = l.name;
-        if (l.code === _currentLanguage) opt.selected = true;
-        sel.appendChild(opt);
-      });
-    });
 
     async function saveSettings() {
       const prevLang = document.documentElement.lang || '{{ config.ui_language }}';
@@ -351,6 +373,7 @@
           default_template: document.getElementById('default_template').value,
           llm_provider: document.getElementById('llm_provider').value,
           language: document.getElementById('language').value,
+          notes_language: document.getElementById('notes_language').value,
           ui_language: newLang,
           auto_delete_recordings: document.getElementById('auto_delete_recordings').checked,
           max_recordings_gb: parseFloat(document.getElementById('max_recordings_gb').value) || 5.0,

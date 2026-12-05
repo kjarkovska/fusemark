@@ -78,6 +78,8 @@ def route_import_audio():
         meeting_date=data.get("meeting_date") or None,
         scratch_notes=data.get("scratch_notes") or None,
         generate_notes=1 if generate_notes else 0,
+        meeting_language=(data.get("meeting_language")
+                          if cfg.language_code_valid(data.get("meeting_language")) else None),
     )
     q.set_status(job_id, "queued")
 

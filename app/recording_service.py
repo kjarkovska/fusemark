@@ -68,7 +68,7 @@ class RecordingService:
             return self._recorder
 
     def start(self, label: str = "", folder: str = "", template: str = "",
-              generate_notes: bool = True) -> dict:
+              generate_notes: bool = True, meeting_language: str | None = None) -> dict:
         from app.recorder import Recorder
         with self._lock:
             if self._recorder is not None:
@@ -89,6 +89,8 @@ class RecordingService:
             fields = {"generate_notes": 1 if generate_notes else 0}
             if template:
                 fields["template"] = template
+            if meeting_language:
+                fields["meeting_language"] = meeting_language
             q.update_job(job_id, **fields)
 
             config = cfg.load()

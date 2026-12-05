@@ -520,3 +520,10 @@ def test_start_defaults_to_generating_notes(service, tmp_path, monkeypatch):
     with patch("app.recorder.Recorder", return_value=MagicMock()):
         result = service.start(label="x")
     assert q.get_job(result["job_id"])["generate_notes"] == 1
+
+
+def test_start_stores_meeting_language(service, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        result = service.start(label="x", meeting_language="en")
+    assert q.get_job(result["job_id"])["meeting_language"] == "en"

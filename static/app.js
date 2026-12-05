@@ -38,6 +38,7 @@ async function startRecording() {
   const folder = document.getElementById('folder')?.value || 'Other';
   const template = document.getElementById('template')?.value || '';
   const notesBox = document.getElementById('generate-notes');
+  const meetingLanguage = document.getElementById('meeting-language')?.value;
 
   recordingRequestPending = true;
   try {
@@ -45,7 +46,8 @@ async function startRecording() {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({label, folder, template,
-                            ...(notesBox ? {generate_notes: notesBox.checked} : {})}),
+                            ...(notesBox ? {generate_notes: notesBox.checked} : {}),
+                            ...(meetingLanguage ? {meeting_language: meetingLanguage} : {})}),
     });
 
     if (!res.ok) {
@@ -394,7 +396,9 @@ function updateNotesFields(prefix) {
   const fields = document.getElementById(prefix ? 'audio-notes-fields' : 'notes-fields');
   if (fields) fields.classList.toggle('notes-fields-off', !box.checked);
   const hint = document.getElementById(`${prefix}stays-local`);
-  if (hint) hint.style.display = box.checked ? 'none' : '';
+  // Hide the hint's whole row so a ticked box leaves no gap (#116 layout).
+  const hintRow = hint && (hint.closest('.stays-local-row') || hint);
+  if (hintRow) hintRow.style.display = box.checked ? 'none' : '';
 }
 
 async function generateNotes(jobId) {
@@ -854,6 +858,8 @@ async function submitAudioImport() {
   fd.append('scratch_notes', document.getElementById('audio-scratch').value.trim());
   const audioNotes = document.getElementById('audio-generate-notes');
   if (audioNotes) fd.append('generate_notes', audioNotes.checked ? '1' : '0');
+  const audioLang = document.getElementById('audio-meeting-language');
+  if (audioLang) fd.append('meeting_language', audioLang.value);
   const res = await fetch('/import-audio', {method: 'POST', body: fd});
   if (!res.ok) {
     const err = await res.json();
