@@ -935,6 +935,10 @@ body.settings-page {
   gap: 12px 16px;
   align-items: start;
 }
+/* Grid items default to min-width:auto, so a long option (audio device
+   names) would stretch its column; keep columns equal and ellipsize. */
+.settings-grid > * { min-width: 0; }
+.settings-grid select { text-overflow: ellipsis; }
 
 /* Label + info icon; the explanation opens on hover or keyboard focus. */
 .label-with-tip {
