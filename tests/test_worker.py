@@ -1012,3 +1012,57 @@ def test_missing_vault_carries_vault_missing_code(mocks):
     w = Worker(config_loader=lambda: {"vault_path": ""})
     w._process_next()
     assert _error_codes(mocks) == ["vault_missing"]
+
+
+# ------------------------------------------------------------------
+# Transcript-only jobs (#82)
+# ------------------------------------------------------------------
+
+def test_transcript_only_job_saves_transcript_without_any_llm_call(mocks):
+    job = _make_job({"generate_notes": 0, "scratch_notes": "ask Petr about SAP"})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["q"].get_job.return_value = _make_job(
+        {"generate_notes": 0, "transcript": "Hello world", "scratch_notes": "ask Petr about SAP"})
+
+    Worker()._process_next()
+
+    mocks["generate"].assert_not_called()
+    mocks["suggest"].assert_not_called()   # glossary suggestions are an LLM call too
+    mocks["save_note"].assert_not_called()
+    mocks["save_transcript"].assert_called_once()
+    assert mocks["save_transcript"].call_args.kwargs["scratch_notes"] == "ask Petr about SAP"
+    mocks["q"].update_job.assert_any_call("test-job-id", transcript_path="/vault/transcript.md")
+    mocks["q"].set_status.assert_any_call("test-job-id", "done")
+
+
+def test_imported_transcript_only_job_also_skips_the_llm(mocks):
+    job = _make_job({"generate_notes": 0, "transcript": "already here"})
+    mocks["q"].list_jobs.return_value = [job]
+    Worker()._process_next(audio_track=False)
+    mocks["generate"].assert_not_called()
+    mocks["q"].set_status.assert_any_call("test-job-id", "done")
+
+
+@pytest.mark.parametrize("flag", [1, None])
+def test_notes_job_still_generates(mocks, flag):
+    """1 = notes wanted; None = a row from before the column existed."""
+    job = _make_job({"generate_notes": flag, "transcript": "t"})
+    mocks["q"].list_jobs.return_value = [job]
+    Worker()._process_next(audio_track=False)
+    mocks["generate"].assert_called_once()
+
+
+def test_transcript_only_without_vault_waits_and_retries(mocks):
+    job = _make_job({"generate_notes": 0, "transcript": "t"})
+    mocks["q"].list_jobs.return_value = [job]
+    Worker(config_loader=lambda: {"vault_path": ""})._process_next(audio_track=False)
+    requeue = [c for c in mocks["q"].update_job.call_args_list if c.kwargs.get("status") == "queued"]
+    assert requeue and requeue[0].kwargs["error_code"] == "vault_missing"
+    mocks["save_transcript"].assert_not_called()
+
+
+def test_scratch_notes_heading_follows_ui_language(mocks):
+    job = _make_job({"generate_notes": 0, "transcript": "t", "scratch_notes": "x"})
+    mocks["q"].list_jobs.return_value = [job]
+    Worker(config_loader=lambda: {"vault_path": "/vault", "ui_language": "cs"})._process_next(audio_track=False)
+    assert mocks["save_transcript"].call_args.kwargs["notes_heading"] == "Moje poznámky"

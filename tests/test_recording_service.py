@@ -506,3 +506,17 @@ def test_salvage_returns_zero_when_nothing_to_salvage(tmp_path, monkeypatch):
 
     monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
     assert salvage_interrupted_recordings() == 0
+
+
+def test_start_stores_generate_notes_flag(service, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        result = service.start(label="x", generate_notes=False)
+    assert q.get_job(result["job_id"])["generate_notes"] == 0
+
+
+def test_start_defaults_to_generating_notes(service, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        result = service.start(label="x")
+    assert q.get_job(result["job_id"])["generate_notes"] == 1

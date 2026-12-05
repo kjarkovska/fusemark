@@ -106,10 +106,15 @@ def save_note(note_md, label, folder, vault_path, date_str="", existing_path=Non
     return out_path
 
 
-def save_transcript(transcript_text, label, vault_path, date_str="", existing_path=None):
+def save_transcript(transcript_text, label, vault_path, date_str="", existing_path=None,
+                    scratch_notes="", notes_heading="My notes"):
     """
     Save the raw transcript to {vault}/FuseMark/Transcripts/{date} {label}.md.
     Returns the saved path, or None if vault_path is not set.
+
+    The user's scratch notes, if any, are appended under "## {notes_heading}"
+    — in the file only, never in the transcript text sent to the LLM, which
+    already gets them as a separate input (#82).
 
     If existing_path is given, overwrites that exact file — a retry of the same job
     reusing its own prior output. Otherwise, a same-day/same-label collision from a
@@ -131,8 +136,11 @@ def save_transcript(transcript_text, label, vault_path, date_str="", existing_pa
         filename = "".join(c for c in f"{today} {label_clean}.md" if c not in r'\/:*?"<>|')
         out_path = os.path.join(target_dir, _unique_path(target_dir, filename))
 
+    body = f"# {today} {label_clean}\n\n{transcript_text}\n"
+    if scratch_notes and scratch_notes.strip():
+        body += f"\n## {notes_heading}\n\n{scratch_notes.strip()}\n"
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write(f"# {today} {label_clean}\n\n{transcript_text}\n")
+        f.write(body)
 
     logger.info("Transcript saved: %s", out_path)
     return out_path

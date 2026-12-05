@@ -139,6 +139,8 @@ def wizard_complete():
         for field in ("llm_provider", "whisper_model", "vault_path"):
             if field in data:
                 config[field] = data[field]
+        if "generate_notes_default" in data:
+            config["generate_notes_default"] = bool(data["generate_notes_default"])
         config.update(devices)
         config["setup_complete"] = True
         cfg.save(config)

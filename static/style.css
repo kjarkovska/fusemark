@@ -498,6 +498,26 @@ body:has(#recorder.is-recording) .left-panel {
   min-width: 0;
 }
 
+/* "Generate AI notes" per-meeting checkbox (#82) */
+.notes-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.notes-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-13);
+  cursor: pointer;
+}
+.notes-toggle input { width: auto; margin: 0; }
+.stays-local-hint { font-size: var(--t-11); color: var(--muted); }
+.notes-fields-off { opacity: 0.45; }
+.notes-fields-off select { pointer-events: none; }
+.job-plan { color: var(--muted); }
+
 .field-label {
   font-size: var(--t-13);
   color: var(--fg);

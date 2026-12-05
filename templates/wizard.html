@@ -123,6 +123,23 @@
       <h2>{{ t.wizard_llm_heading }}</h2>
       <p>{{ t.wizard_llm_body }}</p>
 
+      <!-- What FuseMark produces (#82): "Transcript only" needs no API key -->
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-mode" value="notes" checked onchange="updateWizardMode()">
+        <div>
+          <div class="wizard-provider-label">{{ t.wizard_mode_notes }}</div>
+          <div class="wizard-provider-desc">{{ t.wizard_mode_notes_desc }}</div>
+        </div>
+      </label>
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-mode" value="transcript" onchange="updateWizardMode()">
+        <div>
+          <div class="wizard-provider-label">{{ t.wizard_mode_transcript }}</div>
+          <div class="wizard-provider-desc">{{ t.wizard_mode_transcript_desc }}</div>
+        </div>
+      </label>
+
+      <div id="wizard-llm-setup" style="margin-top: 16px;">
       <label class="wizard-provider-option">
         <input type="radio" name="wizard-provider" value="anthropic" checked>
         <div>
@@ -155,6 +172,7 @@
       <div id="wizard-llm-status"></div>
       <div id="wizard-skip-llm" class="wizard-skip-link" onclick="skipLlm()">{{ t.wizard_skip_llm }}</div>
       <div id="wizard-skip-warning" class="warning-banner" style="display:none; margin-top: 12px;">{{ t.wizard_llm_skip_warning }}</div>
+      </div>
     </div>
 
     <!-- Step 3: Whisper model download -->
@@ -334,6 +352,14 @@
     }
   }
 
+  function transcriptOnly() {
+    return document.querySelector('input[name="wizard-mode"]:checked').value === 'transcript';
+  }
+
+  function updateWizardMode() {
+    document.getElementById('wizard-llm-setup').style.display = transcriptOnly() ? 'none' : '';
+  }
+
   function skipLlm() {
     llmSkipped = true;
     llmVerified = false;
@@ -507,6 +533,7 @@
           input_device: inDev || null,
           vault_path: vaultPath,
           llm_skipped: llmSkipped,
+          generate_notes_default: !transcriptOnly(),
         }),
       });
       const data = await res.json();

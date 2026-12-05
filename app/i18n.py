@@ -243,6 +243,25 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "err_llm_truncated":       "The note was cut off — the meeting may be too long for a single note.",
         "err_llm_unavailable":     "The AI provider is busy or unreachable.",
         "err_unknown":             "Something went wrong.",
+
+        # Transcript-only mode (#82)
+        "heading_my_notes":        "My notes",
+        "label_generate_notes":    "Generate AI notes",
+        "hint_stays_local":        "🔒 Stays on this computer",
+        "outcome_note":            "📝 Note",
+        "outcome_transcript":      "📄 Transcript",
+        "plan_transcript_only":    "→ transcript only",
+        "plan_then_notes":         "→ then notes",
+        "btn_generate_notes":      "Generate notes",
+        "msg_generate_needs_key":  "Generating notes needs an API key for your AI provider. Open the AI settings now?",
+        "label_output_mode":       "What should FuseMark produce?",
+        "opt_mode_notes":          "Transcript + AI notes",
+        "opt_mode_transcript":     "Transcript only — stays on this computer",
+        "hint_mode_transcript":    "The AI provider and API key are only needed for notes. You can still turn on notes for a single meeting, or generate them later from the job card.",
+        "wizard_mode_notes":       "Transcript + AI notes",
+        "wizard_mode_notes_desc":  "Needs an API key from Anthropic, OpenAI or Mistral.",
+        "wizard_mode_transcript":  "Transcript only",
+        "wizard_mode_transcript_desc": "Everything stays on this computer — no account needed. You can turn on AI notes later in Settings.",
     },
     "cs": {
         # Nav
@@ -488,6 +507,25 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "err_llm_truncated":       "Poznámky byly useknuty — schůzka je možná na jedny poznámky příliš dlouhá.",
         "err_llm_unavailable":     "Poskytovatel AI je přetížený nebo nedostupný.",
         "err_unknown":             "Něco se pokazilo.",
+
+        # Transcript-only mode (#82)
+        "heading_my_notes":        "Moje poznámky",
+        "label_generate_notes":    "Vytvořit AI poznámky",
+        "hint_stays_local":        "🔒 Zůstane v tomto počítači",
+        "outcome_note":            "📝 Poznámky",
+        "outcome_transcript":      "📄 Přepis",
+        "plan_transcript_only":    "→ jen přepis",
+        "plan_then_notes":         "→ pak poznámky",
+        "btn_generate_notes":      "Vytvořit poznámky",
+        "msg_generate_needs_key":  "K vytvoření poznámek je potřeba API klíč poskytovatele AI. Otevřít nastavení AI?",
+        "label_output_mode":       "Co má FuseMark vytvářet?",
+        "opt_mode_notes":          "Přepis + AI poznámky",
+        "opt_mode_transcript":     "Jen přepis — zůstane v tomto počítači",
+        "hint_mode_transcript":    "Poskytovatel AI a API klíč jsou potřeba jen pro poznámky. Poznámky můžete i tak zapnout pro jednu schůzku nebo je vytvořit později z karty úlohy.",
+        "wizard_mode_notes":       "Přepis + AI poznámky",
+        "wizard_mode_notes_desc":  "Potřebuje API klíč od Anthropic, OpenAI nebo Mistral.",
+        "wizard_mode_transcript":  "Jen přepis",
+        "wizard_mode_transcript_desc": "Vše zůstane v tomto počítači — není potřeba žádný účet. AI poznámky můžete zapnout později v Nastavení.",
     },
 }
 

@@ -14,10 +14,12 @@ bp = Blueprint("recording", __name__)
 @bp.route("/start", methods=["POST"])
 def route_start():
     data = request.get_json(silent=True) or {}
+    generate_notes = data.get("generate_notes")
     result = server.start_recording(
         label=data.get("label", ""),
         folder=data.get("folder", "Other"),
         template=data.get("template", ""),
+        generate_notes=None if generate_notes is None else bool(generate_notes),
     )
     if isinstance(result, tuple):
         return jsonify(result[0]), result[1]

@@ -299,3 +299,40 @@ test('formatBytes shows MB, or GB from 1 GB up', () => {
   assert.equal(app.formatBytes(100), '1 MB');
   assert.equal(app.formatBytes(1.5 * 1024 ** 3), '1.5 GB');
 });
+
+// ------------------------------------------------------------------
+// Transcript-only mode (#82)
+// ------------------------------------------------------------------
+
+Object.assign(window.STRINGS, {
+  outcome_note: 'Note',
+  outcome_transcript: 'Transcript',
+  plan_then_notes: 'then notes',
+  plan_transcript_only: 'transcript only',
+});
+
+test('wantsNotes is false only for an explicit 0', () => {
+  assert.equal(app.wantsNotes({generate_notes: 0}), false);
+  assert.equal(app.wantsNotes({generate_notes: 1}), true);
+  assert.equal(app.wantsNotes({}), true);
+});
+
+test('outcomeLabel reflects what a finished job produced', () => {
+  assert.equal(app.outcomeLabel({status: 'done', output_note_path: 'n.md', transcript_path: 't.md'}), 'Note');
+  assert.equal(app.outcomeLabel({status: 'done', transcript_path: 't.md'}), 'Transcript');
+  assert.equal(app.outcomeLabel({status: 'done'}), 'Done');
+});
+
+test('planLabel shows only for unfinished jobs', () => {
+  assert.equal(app.planLabel({status: 'queued', generate_notes: 0}), 'transcript only');
+  assert.equal(app.planLabel({status: 'transcribing', generate_notes: 1}), 'then notes');
+  assert.equal(app.planLabel({status: 'done', generate_notes: 0}), '');
+  assert.equal(app.planLabel({status: 'error', generate_notes: 1}), '');
+});
+
+test('canGenerateNotes only for a done job with a transcript and no note', () => {
+  assert.equal(app.canGenerateNotes({status: 'done', transcript_path: 't.md'}), true);
+  assert.equal(app.canGenerateNotes({status: 'done', transcript_path: 't.md', output_note_path: 'n.md'}), false);
+  assert.equal(app.canGenerateNotes({status: 'done'}), false);
+  assert.equal(app.canGenerateNotes({status: 'error', transcript_path: 't.md'}), false);
+});

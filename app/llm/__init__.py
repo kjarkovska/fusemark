@@ -39,3 +39,25 @@ def suggest_glossary_terms(transcript: str) -> list:
         from app.llm.mistral_provider import suggest_glossary_terms as _suggest
         return _suggest(transcript)
     raise ValueError(f"Unknown llm_provider: {provider}")
+
+
+_KEYRING_SERVICES = {
+    "anthropic": "FuseMark-Anthropic",
+    "openai": "FuseMark-OpenAI",
+    "mistral": "FuseMark-Mistral",
+}
+
+
+def has_api_key(provider: str | None = None) -> bool:
+    """Whether an API key is stored for the given (default: configured)
+    provider. Never raises — a keyring problem counts as "no key"."""
+    if provider is None:
+        provider = cfg.load().get("llm_provider", "anthropic")
+    service = _KEYRING_SERVICES.get(provider)
+    if not service:
+        return False
+    try:
+        import keyring
+        return bool(keyring.get_password(service, "api_key"))
+    except Exception:
+        return False

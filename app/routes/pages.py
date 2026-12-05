@@ -23,8 +23,10 @@ def index():
     templates = list_templates(vault_path)
     show_vault_warning = bool(config.get("setup_complete")) and not vault_path
     t = get_strings(config.get("ui_language", "en"))
+    from app.llm import has_api_key
     return render_template("index.html", config=config, folders=folders, templates=templates,
-                           show_vault_warning=show_vault_warning, t=t)
+                           show_vault_warning=show_vault_warning, t=t,
+                           has_api_key=has_api_key(config.get("llm_provider", "anthropic")))
 
 
 @bp.route("/settings")

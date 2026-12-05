@@ -43,7 +43,7 @@
             <label class="field-label">{{ t.label_meeting_name }}</label>
             <input type="text" id="label" placeholder="{{ t.placeholder_meeting_name }}" autocomplete="off">
           </div>
-          <div class="field-row">
+          <div class="field-row" id="notes-fields">
             <div class="field-group">
               <label class="field-label">{{ t.label_folder }}</label>
               <select id="folder">
@@ -64,6 +64,14 @@
             </div>
             {% endif %}
           </div>
+          <div class="notes-toggle-row">
+            <label class="notes-toggle">
+              <input type="checkbox" id="generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                     onchange="updateNotesFields('')">
+              {{ t.label_generate_notes }}
+            </label>
+            <span class="stays-local-hint" id="stays-local">{{ t.hint_stays_local }}</span>
+          </div>
         </div>
 
         <div class="recorder-status-row">
@@ -80,7 +88,9 @@
         </div>
 
         <div class="import-actions">
+          {% if config.generate_notes_default != false or has_api_key %}
           <button class="btn-secondary import-btn" onclick="openImportModal()">{{ t.btn_import_transcript }}</button>
+          {% endif %}
           <button class="btn-secondary import-btn" onclick="openAudioModal()">{{ t.btn_import_audio }}</button>
         </div>
 
@@ -233,7 +243,7 @@
             <input type="date" id="audio-date" class="import-date">
           </div>
         </div>
-        <div class="field-row">
+        <div class="field-row" id="audio-notes-fields">
           <div class="field-group">
             <label class="field-label">{{ t.label_folder }}</label>
             <select id="audio-folder">
@@ -253,6 +263,14 @@
               {% endif %}
             </select>
           </div>
+        </div>
+        <div class="notes-toggle-row">
+          <label class="notes-toggle">
+            <input type="checkbox" id="audio-generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                   onchange="updateNotesFields('audio-')">
+            {{ t.label_generate_notes }}
+          </label>
+          <span class="stays-local-hint" id="audio-stays-local">{{ t.hint_stays_local }}</span>
         </div>
         <div class="field-group">
           <label class="field-label">{{ t.label_audio_file }}</label>

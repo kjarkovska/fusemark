@@ -47,6 +47,9 @@ DEFAULTS = {
     "setup_complete": False,
     "ui_language": "en",
     "glossary_suggestions": True,
+    # What a new recording produces: AI notes (True) or the transcript only,
+    # fully local (False). Pre-sets the per-meeting checkbox (#82).
+    "generate_notes_default": True,
 }
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")

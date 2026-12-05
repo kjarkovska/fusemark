@@ -697,7 +697,9 @@ def test_start_route_creates_job(flask_client, monkeypatch):
         content_type="application/json",
     )
     assert r.status_code == 200
-    mock_svc.start.assert_called_once_with(label="Stand-up", folder="Other", template="")
+    # No per-meeting choice sent → the Settings default (notes on) applies (#82).
+    mock_svc.start.assert_called_once_with(label="Stand-up", folder="Other", template="",
+                                           generate_notes=True)
 
 
 def test_start_route_already_recording_returns_400(flask_client, monkeypatch):
@@ -719,7 +721,8 @@ def test_start_route_saves_template(flask_client, monkeypatch):
         data=json.dumps({"label": "x", "template": "Meeting"}),
         content_type="application/json",
     )
-    mock_svc.start.assert_called_once_with(label="x", folder="Other", template="Meeting")
+    mock_svc.start.assert_called_once_with(label="x", folder="Other", template="Meeting",
+                                           generate_notes=True)
 
 
 # ------------------------------------------------------------------
@@ -1826,6 +1829,7 @@ _EXPECTED_ROUTES = {
     ("/jobs/<job_id>/context", ("POST",)),
     ("/jobs/<job_id>/glossary", ("POST",)),
     ("/jobs/<job_id>/open", ("POST",)),  # added after the split (#45)
+    ("/jobs/<job_id>/generate-notes", ("POST",)),  # added after the split (#82)
     ("/jobs/<job_id>/retry", ("POST",)),
     ("/level", ("GET",)),
     ("/open-glossary", ("POST",)),
@@ -2089,3 +2093,136 @@ def test_send_to_recycle_bin_moves_file_away(tmp_path):
     assert not f.exists()
     with pytest.raises(FileNotFoundError):
         send_to_recycle_bin(str(f))
+
+
+# ------------------------------------------------------------------
+# Transcript-only mode (#82)
+# ------------------------------------------------------------------
+
+def _use_tmp_config(tmp_path, monkeypatch, **overrides):
+    import app.config as cfg
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    cfg.save({**cfg.DEFAULTS, "setup_complete": True, **overrides})
+    return cfg
+
+
+def test_start_recording_without_choice_uses_config_default(tmp_path, monkeypatch):
+    from app import server
+    _use_tmp_config(tmp_path, monkeypatch, generate_notes_default=False)
+    svc = MagicMock()
+    svc.start.return_value = {"ok": True, "job_id": "j"}
+    monkeypatch.setattr(server, "_recording_service", svc)
+    server.start_recording(label="tray")
+    assert svc.start.call_args.kwargs["generate_notes"] is False
+
+
+def test_start_recording_explicit_choice_overrides_default(tmp_path, monkeypatch):
+    from app import server
+    _use_tmp_config(tmp_path, monkeypatch, generate_notes_default=False)
+    svc = MagicMock()
+    svc.start.return_value = {"ok": True, "job_id": "j"}
+    monkeypatch.setattr(server, "_recording_service", svc)
+    server.start_recording(generate_notes=True)
+    assert svc.start.call_args.kwargs["generate_notes"] is True
+
+
+def test_import_audio_generate_notes_off(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    data = {"audio": (io.BytesIO(b"\x00" * 16), "clip.wav"), "generate_notes": "0"}
+    r = flask_client.post("/import-audio", data=data, content_type="multipart/form-data")
+    assert q.get_job(r.get_json()["job_id"])["generate_notes"] == 0
+
+
+def test_import_audio_generate_notes_follows_config_default(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, generate_notes_default=False)
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    data = {"audio": (io.BytesIO(b"\x00" * 16), "clip.wav")}
+    r = flask_client.post("/import-audio", data=data, content_type="multipart/form-data")
+    assert q.get_job(r.get_json()["job_id"])["generate_notes"] == 0
+
+
+def _transcript_only_job(**fields):
+    job_id = q.create_job(label="t")
+    q.set_status(job_id, "queued")
+    q.set_status(job_id, "done")
+    q.update_job(job_id, generate_notes=0, transcript="hello", **fields)
+    return job_id
+
+
+def test_generate_notes_requeues_job(flask_client, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    job_id = _transcript_only_job(retry_count=3, error_code="x")
+    r = flask_client.post(f"/jobs/{job_id}/generate-notes")
+    assert r.status_code == 200
+    job = q.get_job(job_id)
+    assert job["status"] == "queued"
+    assert job["generate_notes"] == 1
+    assert job["retry_count"] == 0
+    assert not job["error_code"]
+
+
+def test_generate_notes_unknown_job_404(flask_client):
+    assert flask_client.post("/jobs/nope/generate-notes").status_code == 404
+
+
+def test_generate_notes_refuses_job_with_note(flask_client, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    job_id = _transcript_only_job(output_note_path="n.md")
+    assert flask_client.post(f"/jobs/{job_id}/generate-notes").status_code == 409
+
+
+def test_generate_notes_refuses_unfinished_job(flask_client, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    job_id = q.create_job(label="t")
+    q.update_job(job_id, transcript="hello")
+    assert flask_client.post(f"/jobs/{job_id}/generate-notes").status_code == 409
+
+
+def test_generate_notes_refuses_without_transcript(flask_client, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    job_id = _transcript_only_job()
+    q.update_job(job_id, transcript="  ")
+    assert flask_client.post(f"/jobs/{job_id}/generate-notes").status_code == 409
+
+
+def test_generate_notes_needs_api_key(flask_client, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: False)
+    job_id = _transcript_only_job()
+    r = flask_client.post(f"/jobs/{job_id}/generate-notes")
+    assert r.status_code == 400
+    assert r.get_json()["error"] == "no_api_key"
+    assert q.get_job(job_id)["status"] == "done"
+
+
+def test_settings_save_generate_notes_default(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch)
+    flask_client.post("/settings/save", data=json.dumps({"generate_notes_default": False}),
+                      content_type="application/json")
+    assert cfg.load()["generate_notes_default"] is False
+
+
+def test_wizard_complete_transcript_only(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": False,
+        "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 200
+    saved = cfg.load()
+    assert saved["generate_notes_default"] is False
+    assert saved["setup_complete"] is True
+
+
+def test_index_hides_import_transcript_when_transcript_only_without_key(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, generate_notes_default=False)
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: False)
+    html = flask_client.get("/").get_data(as_text=True)
+    assert "openImportModal()" not in html
+    assert "openAudioModal()" in html
+
+
+def test_index_shows_import_transcript_with_key(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, generate_notes_default=False)
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    html = flask_client.get("/").get_data(as_text=True)
+    assert "openImportModal()" in html

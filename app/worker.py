@@ -128,9 +128,15 @@ class Worker:
                 return
         # else: transcript pre-populated (imported) — skip directly to generation
 
+        # Transcript-only jobs (#82) stop here: save the transcript, no LLM call
+        # (not even glossary suggestions). generate_notes is NULL only for rows
+        # written before the column existed — treat those as "notes wanted".
+        wants_notes = job.get("generate_notes", 1) != 0
+        step = self._generate if wants_notes else self._save_transcript_only
+
         # Generation errors → retry up to MAX_RETRIES, then error
         try:
-            self._generate(job_id, job)
+            step(job_id, job)
         except _RetryableError as exc:
             retries = job.get("retry_count", 0) or 0
             if retries < MAX_RETRIES:
@@ -200,12 +206,7 @@ class Worker:
         raw_template = load_template(vault_path, job.get("template", "") or "") or ""
         custom_template, template_instructions = split_template_prompt(raw_template)
 
-        transcript_path = save_transcript(
-            transcript, job.get("label", ""), vault_path, date_str=date_str,
-            existing_path=job.get("transcript_path") or None,
-        )
-        if transcript_path:
-            q.update_job(job_id, transcript_path=transcript_path)
+        self._save_job_transcript(job_id, job, vault_path, config)
 
         try:
             note = generate_notes(
@@ -236,6 +237,29 @@ class Worker:
             except Exception as exc:
                 logger.debug("Glossary suggestion failed (non-fatal): %s", exc)
 
+
+    def _save_transcript_only(self, job_id, job):
+        """Transcript-only job (#82): write the transcript to the vault, done."""
+        config = self._config_loader()
+        vault_path = config.get("vault_path", "")
+        if not vault_path:
+            raise _RetryableError("vault_path not set — configure it in Settings",
+                                  error_code=error_codes.VAULT_MISSING)
+        self._save_job_transcript(job_id, job, vault_path, config)
+
+    def _save_job_transcript(self, job_id, job, vault_path, config):
+        """Save (or overwrite, on retry / later "Generate notes") the job's
+        transcript file, with the user's scratch notes appended."""
+        from app.i18n import get_strings
+        transcript_path = save_transcript(
+            job.get("transcript") or "", job.get("label", ""), vault_path,
+            date_str=job.get("meeting_date", "") or "",
+            existing_path=job.get("transcript_path") or None,
+            scratch_notes=job.get("scratch_notes") or "",
+            notes_heading=get_strings(config.get("ui_language", "en"))["heading_my_notes"],
+        )
+        if transcript_path:
+            q.update_job(job_id, transcript_path=transcript_path)
 
     def _maybe_delete_recording(self, job_id):
         config = self._config_loader()

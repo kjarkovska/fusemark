@@ -67,7 +67,8 @@ class RecordingService:
         with self._lock:
             return self._recorder
 
-    def start(self, label: str = "", folder: str = "", template: str = "") -> dict:
+    def start(self, label: str = "", folder: str = "", template: str = "",
+              generate_notes: bool = True) -> dict:
         from app.recorder import Recorder
         with self._lock:
             if self._recorder is not None:
@@ -85,8 +86,10 @@ class RecordingService:
             # crash mid-recording be matched back to this job at the next
             # startup (see salvage_interrupted_recordings below).
             job_id = q.create_job(label=label, folder=folder)
+            fields = {"generate_notes": 1 if generate_notes else 0}
             if template:
-                q.update_job(job_id, template=template)
+                fields["template"] = template
+            q.update_job(job_id, **fields)
 
             config = cfg.load()
             r = Recorder(
