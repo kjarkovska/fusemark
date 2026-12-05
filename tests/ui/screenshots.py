@@ -219,6 +219,8 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     run.shot(p + "05-import-transcript", "openImportModal()")
     run.goto("/")
     run.shot(p + "06-import-audio", "openAudioModal()")
+    run.shot(p + "06b-import-audio-transcript-only",
+             "document.getElementById('audio-generate-notes').click()")
 
     # Recording in progress — a fake recorder behind the real service.
     svc = server._recording_service
