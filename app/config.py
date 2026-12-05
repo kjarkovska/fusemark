@@ -39,8 +39,13 @@ DEFAULTS = {
     "mode": "private",
     "transcription_provider": "whisper_local",
     "llm_provider": "anthropic",
+    # Meeting language: what Whisper listens for ("auto" = detect) (#116).
     "language": "cs",
+    # Legacy display name of `language`; kept in sync, no longer read.
     "language_name": "Czech",
+    # Notes language: "same" = the meeting's language (the pre-#116
+    # behaviour, so old configs keep working), or a language code.
+    "notes_language": "same",
     "auto_delete_recordings": False,
     "max_recordings_gb": 5.0,
     "check_updates": True,
@@ -59,6 +64,28 @@ _PROJECT_ROOT_CFG = os.path.join(os.path.dirname(os.path.dirname(__file__)), "co
 # Reentrant so a caller can hold lock() across a load-mutate-save sequence and still
 # call save() (which also acquires this lock) without deadlocking itself.
 _lock = threading.RLock()
+
+
+def language_code_valid(code, allow_auto=True):
+    """True if code is one of SUPPORTED_LANGUAGES (optionally excluding auto)."""
+    return any(l["code"] == code for l in SUPPORTED_LANGUAGES
+               if allow_auto or l["code"] != "auto")
+
+
+def language_name(code):
+    """English name of a language code ("auto" -> "Auto-detect"); the code
+    itself if unknown."""
+    return next((l["name"] for l in SUPPORTED_LANGUAGES if l["code"] == code), code)
+
+
+def notes_language_name(meeting_code, notes_code):
+    """The language name the LLM is told to write in (#116).
+
+    "same" follows the meeting language; with an auto-detected meeting that is
+    "Auto-detect", which the providers turn into "match the transcript"."""
+    if not notes_code or notes_code == "same":
+        return language_name(meeting_code or "auto")
+    return language_name(notes_code)
 
 
 @contextlib.contextmanager

@@ -149,3 +149,29 @@ def test_lock_is_reentrant_for_nested_save_call(tmp_path, monkeypatch):
     with cfg.lock():
         cfg.save(dict(cfg.DEFAULTS))
     assert os.path.exists(str(tmp_path / "config.json"))
+
+
+# ------------------------------------------------------------------
+# Meeting / notes language (#116)
+# ------------------------------------------------------------------
+
+def test_notes_language_name_same_follows_meeting():
+    from app.config import notes_language_name
+    assert notes_language_name("cs", "same") == "Czech"
+    assert notes_language_name("cs", None) == "Czech"
+    assert notes_language_name("auto", "same") == "Auto-detect"
+
+
+def test_notes_language_name_explicit_wins():
+    from app.config import notes_language_name
+    assert notes_language_name("cs", "en") == "English"
+
+
+def test_old_config_without_notes_language_keeps_behaviour(tmp_path, monkeypatch):
+    import json
+    import app.config as cfg
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"language": "de", "language_name": "German"}), encoding="utf-8")
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(path))
+    loaded = cfg.load()
+    assert cfg.notes_language_name(loaded["language"], loaded["notes_language"]) == "German"

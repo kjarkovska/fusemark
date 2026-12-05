@@ -513,6 +513,13 @@ body:has(#recorder.is-recording) .left-panel {
   cursor: pointer;
 }
 .notes-toggle input { width: auto; margin: 0; }
+.lang-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-13);
+}
+.lang-picker select { width: auto; }
 .stays-local-hint { font-size: var(--t-11); color: var(--muted); }
 .notes-fields-off { opacity: 0.45; }
 .notes-fields-off select { pointer-events: none; }

@@ -190,10 +190,23 @@
             </select>
           </div>
           <div class="field">
-            <label>{{ t.label_transcription_language }}</label>
+            <label>{{ t.label_meeting_language }}</label>
             <select id="language">
-              <!-- populated from /api/languages -->
+              {% for l in languages %}
+              <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+              {% endfor %}
             </select>
+            <span class="field-hint">{{ t.hint_meeting_language }}</span>
+          </div>
+          <div class="field notes-only">
+            <label>{{ t.label_notes_language }}</label>
+            <select id="notes_language">
+              <option value="same">{{ t.opt_same_as_meeting }}</option>
+              {% for l in languages if l.code != 'auto' %}
+              <option value="{{ l.code }}" {% if config.notes_language == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+              {% endfor %}
+            </select>
+            <span class="field-hint">{{ t.hint_notes_language }}</span>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_whisper_model }}</div>
           <input type="hidden" id="whisper_model" value="{{ config.whisper_model }}">
@@ -303,7 +316,6 @@
   <script src="/static/app.js"></script>
   <script>
     const _currentDefaultTemplate = '{{ config.default_template or "" }}';
-    const _currentLanguage = '{{ config.language or "cs" }}';
 
     fetch('/api/templates').then(r => r.json()).then(templates => {
       const sel = document.getElementById('default_template');
@@ -325,17 +337,6 @@
     }
     updateOutputMode();
 
-    fetch('/api/languages').then(r => r.json()).then(langs => {
-      const sel = document.getElementById('language');
-      langs.forEach(l => {
-        const opt = document.createElement('option');
-        opt.value = l.code;
-        opt.textContent = l.name;
-        if (l.code === _currentLanguage) opt.selected = true;
-        sel.appendChild(opt);
-      });
-    });
-
     async function saveSettings() {
       const prevLang = document.documentElement.lang || '{{ config.ui_language }}';
       const newLang = document.getElementById('ui_language').value;
@@ -351,6 +352,7 @@
           default_template: document.getElementById('default_template').value,
           llm_provider: document.getElementById('llm_provider').value,
           language: document.getElementById('language').value,
+          notes_language: document.getElementById('notes_language').value,
           ui_language: newLang,
           auto_delete_recordings: document.getElementById('auto_delete_recordings').checked,
           max_recordings_gb: parseFloat(document.getElementById('max_recordings_gb').value) || 5.0,

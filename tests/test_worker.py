@@ -249,17 +249,48 @@ def test_meeting_date_passes_to_generate_notes(mocks):
     assert generate_kwargs.get("date_str") == "2025-05-22"
 
 
-def test_generate_notes_receives_language_from_config(mocks):
-    job = _make_job({"transcript": "text"})
+def _notes_language_for(mocks, job_fields, config):
+    job = _make_job({"transcript": "text", **job_fields})
     mocks["q"].list_jobs.return_value = [job]
     mocks["q"].get_job.return_value = job
-    mocks["cfg"].load.return_value = {"vault_path": "/vault", "language_name": "German"}
+    mocks["cfg"].load.return_value = {"vault_path": "/vault", **config}
+    Worker()._process_next()
+    return mocks["generate"].call_args.kwargs.get("language")
 
-    w = Worker()
-    w._process_next()
 
-    _, generate_kwargs = mocks["generate"].call_args
-    assert generate_kwargs.get("language") == "German"
+def test_notes_language_same_as_meeting_by_default(mocks):
+    # An old config (no notes_language) keeps writing in the meeting language.
+    assert _notes_language_for(mocks, {}, {"language": "de", "language_name": "German"}) == "German"
+
+
+def test_notes_language_setting_overrides_meeting_language(mocks):
+    # #116: Czech meetings, English notes.
+    assert _notes_language_for(mocks, {}, {"language": "cs", "notes_language": "en"}) == "English"
+
+
+def test_notes_language_same_follows_per_meeting_language(mocks):
+    assert _notes_language_for(mocks, {"meeting_language": "en"},
+                               {"language": "cs", "notes_language": "same"}) == "English"
+
+
+def test_notes_language_same_with_auto_detect_matches_transcript(mocks):
+    assert _notes_language_for(mocks, {}, {"language": "auto", "notes_language": "same"}) == "Auto-detect"
+
+
+def test_transcribe_receives_per_meeting_language(mocks):
+    job = _make_job({"meeting_language": "en"})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["q"].get_job.return_value = job
+    Worker()._process_next()
+    assert mocks["transcribe"].call_args.kwargs.get("language") == "en"
+
+
+def test_transcribe_without_meeting_language_uses_settings(mocks):
+    job = _make_job({})
+    mocks["q"].list_jobs.return_value = [job]
+    mocks["q"].get_job.return_value = job
+    Worker()._process_next()
+    assert mocks["transcribe"].call_args.kwargs.get("language") is None
 
 
 def test_glossary_terms_stored_in_glossary_terms_column(mocks):

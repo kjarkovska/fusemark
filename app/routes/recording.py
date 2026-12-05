@@ -11,6 +11,11 @@ from app import server
 bp = Blueprint("recording", __name__)
 
 
+def _meeting_language(code):
+    """A valid per-meeting language code, or None (= Settings default)."""
+    return code if code and cfg.language_code_valid(code) else None
+
+
 @bp.route("/start", methods=["POST"])
 def route_start():
     data = request.get_json(silent=True) or {}
@@ -20,6 +25,7 @@ def route_start():
         folder=data.get("folder", "Other"),
         template=data.get("template", ""),
         generate_notes=None if generate_notes is None else bool(generate_notes),
+        meeting_language=_meeting_language(data.get("meeting_language")),
     )
     if isinstance(result, tuple):
         return jsonify(result[0]), result[1]
