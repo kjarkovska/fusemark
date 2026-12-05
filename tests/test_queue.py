@@ -260,5 +260,15 @@ def test_tests_never_touch_the_real_data_dir():
     import os
     import app.config as cfg
     real = os.path.join(os.environ.get("APPDATA", ""), "FuseMark")
+    real_models = os.path.join(os.environ.get("LOCALAPPDATA", ""), "FuseMark")
     for path in (q.DB_PATH, cfg.CONFIG_PATH, cfg.DATA_DIR):
         assert not os.path.normcase(path).startswith(os.path.normcase(real))
+    assert not os.path.normcase(cfg.DEFAULTS["whisper_model_dir"]).startswith(os.path.normcase(real_models))
+
+
+def test_tests_never_touch_the_real_keyring():
+    """Guard for conftest._isolate_user_data's in-memory keyring."""
+    import keyring
+    keyring.set_password("FuseMark-Test", "api_key", "x")
+    assert keyring.get_password("FuseMark-Test", "api_key") == "x"
+    assert keyring.get_password("FuseMark-Anthropic", "api_key") is None

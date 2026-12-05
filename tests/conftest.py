@@ -15,6 +15,25 @@ def _isolate_user_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(cfg, "CONFIG_PATH", str(root / "config.json"))
     monkeypatch.setattr(q, "DB_PATH", str(root / "jobs.db"))
     monkeypatch.setattr(glossary, "DATA_DIR", str(root))
+    # The default Whisper model dir is computed from %LOCALAPPDATA% at import.
+    monkeypatch.setitem(cfg.DEFAULTS, "whisper_model_dir", str(root / "models"))
+
+    # In-memory keyring: no test may read or write the real Windows
+    # Credential Manager (the index page's has_api_key() used to read the
+    # maintainer's real key, so what it rendered depended on the machine).
+    # Tests that patch keyring.* themselves still layer on top of this.
+    import keyring
+    import keyring.errors
+    store = {}
+
+    def _delete(service, user):
+        if (service, user) not in store:
+            raise keyring.errors.PasswordDeleteError("not found")
+        del store[(service, user)]
+
+    monkeypatch.setattr(keyring, "get_password", lambda service, user: store.get((service, user)))
+    monkeypatch.setattr(keyring, "set_password", lambda service, user, pw: store.__setitem__((service, user), pw))
+    monkeypatch.setattr(keyring, "delete_password", _delete)
 
 
 @pytest.fixture(autouse=True)
