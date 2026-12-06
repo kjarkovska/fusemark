@@ -42,9 +42,64 @@ def test_model_not_downloaded_when_download_model_raises(tmp_path):
         assert _model_is_downloaded(str(tmp_path), "large-v3-turbo") is False
 
 
-def test_model_downloaded_when_download_model_succeeds(tmp_path):
-    with patch("faster_whisper.utils.download_model", return_value="/fake/path"):
+def _fake_cache(model_dir, model_name, files=("model.bin", "config.json", "tokenizer.json",
+                                              "vocabulary.json"), incomplete=False):
+    """A Hugging Face cache folder as download_model() leaves it; returns the snapshot path."""
+    repo = _repo_id(model_name).replace("/", "--")
+    cache = model_dir / f"models--{repo}"
+    snapshot = cache / "snapshots" / "abc123"
+    snapshot.mkdir(parents=True)
+    (cache / "blobs").mkdir()
+    for name in files:
+        (snapshot / name).write_bytes(b"x")
+    if incomplete:
+        (cache / "blobs" / "deadbeef.incomplete").write_bytes(b"partial")
+    return str(snapshot)
+
+
+def test_model_downloaded_when_all_files_present(tmp_path):
+    snapshot = _fake_cache(tmp_path, "large-v3-turbo")
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
         assert _model_is_downloaded(str(tmp_path), "large-v3-turbo") is True
+
+
+def test_interrupted_download_is_not_downloaded(tmp_path):
+    # #128: small files there, no model.bin, a .incomplete blob — download_model
+    # (local_files_only) still resolves the snapshot folder.
+    snapshot = _fake_cache(tmp_path, "large-v3",
+                           files=("config.json", "tokenizer.json", "vocabulary.json"),
+                           incomplete=True)
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
+        assert _model_is_downloaded(str(tmp_path), "large-v3") is False
+
+
+def test_incomplete_blob_means_not_downloaded(tmp_path):
+    snapshot = _fake_cache(tmp_path, "large-v3", incomplete=True)
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
+        assert _model_is_downloaded(str(tmp_path), "large-v3") is False
+
+
+@pytest.mark.parametrize("missing", ["model.bin", "config.json", "tokenizer.json", "vocabulary.json"])
+def test_missing_required_file_means_not_downloaded(tmp_path, missing):
+    files = [f for f in ("model.bin", "config.json", "tokenizer.json", "vocabulary.json") if f != missing]
+    snapshot = _fake_cache(tmp_path, "large-v3-turbo", files=files)
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
+        assert _model_is_downloaded(str(tmp_path), "large-v3-turbo") is False
+
+
+def test_vocabulary_txt_is_accepted(tmp_path):
+    snapshot = _fake_cache(tmp_path, "large-v3-turbo",
+                           files=("model.bin", "config.json", "tokenizer.json", "vocabulary.txt"))
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
+        assert _model_is_downloaded(str(tmp_path), "large-v3-turbo") is True
+
+
+def test_empty_model_bin_means_not_downloaded(tmp_path):
+    snapshot = _fake_cache(tmp_path, "large-v3-turbo")
+    with open(os.path.join(snapshot, "model.bin"), "wb"):
+        pass
+    with patch("faster_whisper.utils.download_model", return_value=snapshot):
+        assert _model_is_downloaded(str(tmp_path), "large-v3-turbo") is False
 
 
 def test_model_not_downloaded_hf_skeleton_dirs_not_enough(tmp_path):
@@ -58,9 +113,11 @@ def test_model_not_downloaded_hf_skeleton_dirs_not_enough(tmp_path):
 
 
 def test_model_downloaded_checks_model_name_via_download_model(tmp_path):
+    snapshot = _fake_cache(tmp_path, "large-v3")
+
     def fake_download(model, **kwargs):
         if model == "large-v3":
-            return "/fake/path"
+            return snapshot
         raise Exception("not found")
 
     with patch("faster_whisper.utils.download_model", side_effect=fake_download):

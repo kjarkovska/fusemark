@@ -25,19 +25,39 @@ def _repo_id(model_name: str) -> str:
     return _MODELS.get(model_name, f"Systran/faster-whisper-{model_name}")
 
 
-def _model_is_downloaded(model_dir: str, model_name: str) -> bool:
-    """Check if all required model files are present locally.
+# Files WhisperModel needs in the snapshot folder (faster-whisper's own
+# download list also has preprocessor_config.json, which is optional).
+REQUIRED_MODEL_FILES = ("model.bin", "config.json", "tokenizer.json")
 
-    Uses faster-whisper's own download_model(local_files_only=True) so the
-    check mirrors exactly what model loading requires — avoids false positives
-    from HuggingFace cache skeleton directories created at download start.
+
+def _model_is_downloaded(model_dir: str, model_name: str) -> bool:
+    """True only if the model is completely downloaded and loadable.
+
+    download_model(local_files_only=True) resolves the cached snapshot
+    folder, but it returns as soon as that folder exists — an interrupted
+    download (small files present, no model.bin) passed as "downloaded" and
+    then failed every job at load time (#128). So also require the files
+    WhisperModel loads, a vocabulary file, and no *.incomplete blob (a
+    download in progress, or one that was cut off).
     """
     try:
         from faster_whisper.utils import download_model
-        download_model(model_name, cache_dir=model_dir, local_files_only=True)
-        return True
+        snapshot = download_model(model_name, cache_dir=model_dir, local_files_only=True)
     except Exception:
         return False
+    try:
+        for name in REQUIRED_MODEL_FILES:
+            path = os.path.join(snapshot, name)
+            if not os.path.isfile(path) or os.path.getsize(path) == 0:
+                return False
+        if not any(f.startswith("vocabulary.") for f in os.listdir(snapshot)):
+            return False
+        blobs = os.path.join(model_dir, "models--" + _repo_id(model_name).replace("/", "--"), "blobs")
+        if os.path.isdir(blobs) and any(f.endswith(".incomplete") for f in os.listdir(blobs)):
+            return False
+    except OSError:
+        return False
+    return True
 
 
 def _load_model(model_size: str, model_dir: str):
