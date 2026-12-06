@@ -74,16 +74,15 @@
               </select>
             </div>
             <div class="field-group notes-toggle-cell">
-              <label class="notes-toggle">
-                <input type="checkbox" id="generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
-                       onchange="updateNotesFields('')">
-                {{ t.label_generate_notes }}
-              </label>
+              <div class="notes-toggle-row">
+                <label class="notes-toggle">
+                  <input type="checkbox" id="generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                         onchange="updateNotesFields('')">
+                  {{ t.label_generate_notes }}
+                </label>
+                <span class="info-tip stays-local-tip" id="stays-local" tabindex="0" role="img" aria-label="{{ t.hint_stays_local }}">🔒<span class="info-tip-text" role="tooltip">{{ t.hint_stays_local }}</span></span>
+              </div>
             </div>
-          </div>
-          <div class="field-row stays-local-row">
-            <div class="field-group"></div>
-            <div class="field-group"><span class="stays-local-hint" id="stays-local">{{ t.hint_stays_local }}</span></div>
           </div>
         </div>
 
@@ -173,7 +172,7 @@
       <div class="modal-footer">
         <span id="remove-msg" class="import-msg"></span>
         <button class="btn-secondary" onclick="closeRemoveModal()">{{ t.btn_cancel }}</button>
-        <button class="btn-remove btn-remove-confirm" onclick="confirmRemoveJob()">{{ t.btn_remove_confirm }}</button>
+        <button class="btn-danger" onclick="confirmRemoveJob()">{{ t.btn_remove_confirm }}</button>
       </div>
     </div>
   </div>
@@ -287,16 +286,15 @@
             </select>
           </div>
           <div class="field-group notes-toggle-cell">
-            <label class="notes-toggle">
-              <input type="checkbox" id="audio-generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
-                     onchange="updateNotesFields('audio-')">
-              {{ t.label_generate_notes }}
-            </label>
+            <div class="notes-toggle-row">
+              <label class="notes-toggle">
+                <input type="checkbox" id="audio-generate-notes" {% if config.generate_notes_default != false %}checked{% endif %}
+                       onchange="updateNotesFields('audio-')">
+                {{ t.label_generate_notes }}
+              </label>
+              <span class="info-tip stays-local-tip" id="audio-stays-local" tabindex="0" role="img" aria-label="{{ t.hint_stays_local }}">🔒<span class="info-tip-text" role="tooltip">{{ t.hint_stays_local }}</span></span>
+            </div>
           </div>
-        </div>
-        <div class="field-row stays-local-row">
-          <div class="field-group"></div>
-          <div class="field-group"><span class="stays-local-hint" id="audio-stays-local">{{ t.hint_stays_local }}</span></div>
         </div>
         <div class="field-group">
           <label class="field-label">{{ t.label_audio_file }}</label>

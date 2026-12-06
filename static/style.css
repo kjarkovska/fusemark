@@ -462,7 +462,7 @@ body:has(#recorder.is-recording) .left-panel {
 .recordings-footer {
   padding: 8px 16px;
   border-top: 1px solid var(--border);
-  font-size: var(--t-12);
+  font-size: var(--t-13);
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -514,8 +514,10 @@ body:has(#recorder.is-recording) .left-panel {
   cursor: pointer;
 }
 .notes-toggle input { width: auto; margin: 0; }
-.stays-local-row { margin-top: -8px; }
-.stays-local-hint { font-size: var(--t-11); color: var(--muted); }
+/* 🔒 after "Generate AI notes" when notes are off; explanation on hover/focus
+   (info-tip pattern), so the row height never changes (#127). */
+.notes-toggle-row { position: relative; display: flex; align-items: center; gap: 8px; }
+.stays-local-tip { font-size: var(--t-13); line-height: 1; }
 .notes-fields-off { opacity: 0.45; }
 .notes-fields-off select { pointer-events: none; }
 .job-plan { color: var(--muted); }
@@ -627,7 +629,17 @@ button {
 }
 .remove-option input { width: auto; margin: 0; }
 .remove-hint { font-size: var(--t-11); color: var(--muted); margin: 8px 0 0; }
-.btn-remove-confirm { margin-left: 0; padding: 6px 16px; }
+/* Destructive primary action in a dialog: same size as .btn-secondary. */
+.btn-danger {
+  background: var(--red-bg-soft);
+  border: 1px solid var(--red-bd-soft);
+  color: var(--red-text);
+  padding: 10px 24px;
+  font-size: var(--t-13);
+  font-weight: var(--fw-medium);
+  border-radius: var(--r-md);
+}
+.btn-danger:hover { border-color: var(--red-text); }
 
 /* ── Job cards ─────────────────────────────────────────────────────── */
 .job {
@@ -784,6 +796,7 @@ button {
 
 .job-error-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
 }
@@ -795,6 +808,7 @@ button {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
 }
 .job-error-details { margin-top: 4px; }
 .job-error-details summary { cursor: pointer; opacity: 0.8; }
@@ -1025,6 +1039,11 @@ body.settings-page {
 }
 
 .btn-full { width: 100%; }
+/* Settings actions: normal-size, left-aligned buttons, side by side (#127). */
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Small muted status line under a setting; warning colour when it needs action. */
+.status-hint { font-size: var(--t-11); color: var(--muted); margin-top: 6px; }
+.status-hint.warn { color: var(--warn); }
 
 /* Autostart row */
 .autostart-row {

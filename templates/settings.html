@@ -18,17 +18,17 @@
   <style>
     .model-table { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
     .model-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; transition: border-color 0.15s; }
-    .model-row:hover { border-color: var(--accent); }
-    .model-row.selected { border-color: var(--accent); background: rgba(99,102,241,0.06); }
+    .model-row:hover { border-color: var(--blue-text); }
+    .model-row.selected { border-color: var(--blue-text); background: rgba(99,102,241,0.06); }
     .model-row-name { font-weight: 500; flex: 1; }
-    .model-row-meta { color: var(--text-muted); font-size: 0.8rem; }
+    .model-row-meta { color: var(--muted); font-size: 0.8rem; }
     .model-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
     .model-badge.ok { background: rgba(34,197,94,0.15); color: #22c55e; }
-    .model-badge.warn { background: rgba(156,163,175,0.2); color: var(--text-muted); }
-    .model-recommended { font-size: 0.72rem; padding: 2px 7px; border-radius: 99px; background: rgba(99,102,241,0.15); color: var(--accent); margin-left: 6px; }
+    .model-badge.warn { background: rgba(156,163,175,0.2); color: var(--muted); }
+    .model-recommended { font-size: 0.72rem; padding: 2px 7px; border-radius: 99px; background: rgba(99,102,241,0.15); color: var(--blue-text); margin-left: 6px; }
     .model-progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 8px; }
-    .model-progress-fill { height: 100%; background: var(--accent); transition: width 0.5s; }
-    .model-dir-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; word-break: break-all; }
+    .model-progress-fill { height: 100%; background: var(--blue-text); transition: width 0.5s; }
+    .model-dir-hint { font-size: 0.75rem; color: var(--muted); margin-top: 6px; word-break: break-all; }
   </style>
 </head>
 <body class="settings-page">
@@ -96,11 +96,11 @@
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.wizard_group_setup }}</div>
           <div class="field">
-            <button class="btn-secondary btn-full" onclick="rerunWizard()">{{ t.wizard_rerun_btn }}</button>
+            <div class="button-row"><button class="btn-secondary" onclick="rerunWizard()">{{ t.wizard_rerun_btn }}</button></div>
           </div>
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_updates }}</div>
           <div class="field">
-            <span style="color:var(--text-muted);font-size:0.8rem;">{{ t.label_current_version }}: {{ version }}</span>
+            <span style="color:var(--muted);font-size:0.8rem;">{{ t.label_current_version }}: {{ version }}</span>
           </div>
           <div class="field">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -109,12 +109,12 @@
             </label>
           </div>
           <div class="field">
-            <span style="color:var(--text-muted);font-size:0.8rem;">{{ t.label_last_checked }}:
+            <span style="color:var(--muted);font-size:0.8rem;">{{ t.label_last_checked }}:
               <span id="last-checked-display">{% if config.last_update_check %}{{ config.last_update_check[:10] }}{% else %}{{ t.msg_never_checked }}{% endif %}</span>
             </span>
           </div>
           <div class="field">
-            <button type="button" class="btn-secondary" id="check-update-btn" onclick="checkForUpdates()">{{ t.btn_check_updates_now }}</button>
+            <div class="button-row"><button type="button" class="btn-secondary" id="check-update-btn" onclick="checkForUpdates()">{{ t.btn_check_updates_now }}</button></div>
           </div>
           <div id="update-result" style="display:none;font-size:0.875rem;margin-top:4px;"></div>
         </section>
@@ -134,7 +134,7 @@
           <div class="group-heading" style="margin-top: 8px;">{{ t.group_recordings }}</div>
           <div class="field">
             <label>{{ t.label_recordings_size }}</label>
-            <span id="recordings-size" style="color:var(--text-muted);font-size:0.875rem;">{{ recordings_size_mb }} MB</span>
+            <span id="recordings-size" style="color:var(--muted);font-size:0.875rem;">{{ recordings_size_mb }} MB</span>
           </div>
           <div class="field">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -147,7 +147,7 @@
             <input type="number" id="max_recordings_gb" min="1" max="100" step="0.5" value="{{ config.max_recordings_gb }}" style="width:80px;">
           </div>
           <div class="field">
-            <button type="button" class="btn-secondary btn-full" onclick="deleteRecordings()">{{ t.btn_delete_recordings }}</button>
+            <div class="button-row"><button type="button" class="btn-secondary" onclick="deleteRecordings()">{{ t.btn_delete_recordings }}</button></div>
           </div>
         </section>
 
@@ -196,20 +196,20 @@
             </select>
             <p class="field-hint" id="output-mode-hint">{{ t.hint_mode_transcript }}</p>
           </div>
-          <div class="field notes-only">
-            <label>{{ t.label_llm_provider }}</label>
-            <select id="llm_provider">
-              <option value="anthropic" {% if config.llm_provider == 'anthropic' %}selected{% endif %}>Anthropic (Claude)</option>
-              <option value="openai" {% if config.llm_provider == 'openai' %}selected{% endif %}>OpenAI (GPT-4o mini)</option>
-              <option value="mistral" {% if config.llm_provider == 'mistral' %}selected{% endif %}>Mistral</option>
-            </select>
-          </div>
           <div class="field">
             {{ info_label("language", t.label_meeting_language, t.hint_meeting_language) }}
             <select id="language">
               {% for l in languages %}
               <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
               {% endfor %}
+            </select>
+          </div>
+          <div class="field notes-only">
+            <label>{{ t.label_llm_provider }}</label>
+            <select id="llm_provider">
+              <option value="anthropic" {% if config.llm_provider == 'anthropic' %}selected{% endif %}>Anthropic (Claude)</option>
+              <option value="openai" {% if config.llm_provider == 'openai' %}selected{% endif %}>OpenAI (GPT-4o mini)</option>
+              <option value="mistral" {% if config.llm_provider == 'mistral' %}selected{% endif %}>Mistral</option>
             </select>
           </div>
           <div class="field notes-only">
@@ -307,12 +307,12 @@
             <p class="field-hint">{{ t.hint_glossary_suggestions }}</p>
           </div>
           <div class="field">
-            <button class="btn-secondary btn-full" onclick="openGlossary()">{{ t.btn_open_glossary }}</button>
-          </div>
-          <div class="field">
-            <button class="btn-secondary btn-full" onclick="openPromptsFolder()">{{ t.btn_open_prompts }}</button>
+            <div class="button-row">
+              <button class="btn-secondary" onclick="openGlossary()">{{ t.btn_open_glossary }}</button>
+              <button class="btn-secondary" onclick="openPromptsFolder()">{{ t.btn_open_prompts }}</button>
+            </div>
             <p class="field-hint">{{ t.hint_prompts }}</p>
-            <div id="prompts-status" style="margin-top:6px;font-size:0.8rem;"></div>
+            <div id="prompts-status" class="status-hint"></div>
           </div>
         </section>
 
@@ -513,14 +513,14 @@
         const items = await fetch('/api/prompts-status').then(r => r.json());
         const invalid = items.filter(i => i.status === 'invalid');
         if (invalid.length) {
-          el.style.color = '#f59e0b';
+          el.classList.add('warn');
           el.innerHTML = invalid
             .map(i => window.STRINGS.msg_prompts_invalid.replace('{file}', i.file))
             .join('<br>');
           return;
         }
         const custom = items.filter(i => i.status === 'custom').length;
-        el.style.color = 'var(--text-muted)';
+        el.classList.remove('warn');
         el.textContent = custom
           ? window.STRINGS.msg_prompts_custom.replace('{n}', custom)
           : window.STRINGS.msg_prompts_default;
