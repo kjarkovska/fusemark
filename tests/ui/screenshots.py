@@ -154,6 +154,13 @@ class FakeRecorder:
                 "system_silent": False, "mic_silent": False}
 
 
+class FakeTestRecorder(FakeRecorder):
+    """Quieter levels, so the wizard's bars show partly filled."""
+
+    def levels(self):
+        return {**super().levels(), "system": 0.11, "mic": 0.06}
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -302,6 +309,17 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     transcript_only = "document.querySelector('input[name=wizard-mode][value=transcript]').checked = true;"
     run.shot(p + "27-wizard-mode-transcript-only", transcript_only + "showStep('mode')")
     run.shot(p + "28-wizard-folder-transcript-only", "showStep('folder')")
+    # A test recording in progress: live levels and countdown (#141). The
+    # page polls /wizard/test-level, which reads this fake recorder.
+    from app.routes import wizard
+    wizard._test_recorder = FakeTestRecorder()
+    try:
+        run.shot(p + "22b-wizard-audio-test-recording",
+                 "showStep('audio'); startTestLevels(document.getElementById('wizard-audio-status'))",
+                 wait=700)
+    finally:
+        run.page.evaluate("stopTestLevels()")
+        wizard._test_recorder = None
     # The last step while the model is still downloading: Done waits for it.
     run.shot(p + "29-wizard-folder-model-downloading",
              "modelReady = false; updateProgress(412, 1543); showStep('folder')")

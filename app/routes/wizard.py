@@ -1,7 +1,9 @@
 """First-run setup wizard: LLM test, test recording, vault folder browse, completion."""
 
+import glob
 import logging
 import os
+import threading
 
 from flask import Blueprint, jsonify, redirect, render_template, request, send_file
 
@@ -9,12 +11,34 @@ from app import config as cfg
 from app import server
 from app.exceptions import LLMAuthError, LLMRateLimitError
 from app.i18n import get_strings
+from app.utils import ffmpeg_available
 
 bp = Blueprint("wizard", __name__)
 
 logger = logging.getLogger(__name__)
 
 _PROVIDERS = ("anthropic", "openai", "mistral")
+
+# One test recording at a time; the running Recorder is read by
+# /wizard/test-level so the page can show live levels (#141).
+TEST_SECONDS = 5
+_test_lock = threading.Lock()
+_test_recorder = None
+
+
+def _t():
+    return get_strings(cfg.load().get("ui_language", "en"))
+
+
+def delete_test_recordings():
+    """Remove the wizard's throwaway wizard_test_*.mp3 files (#141). They
+    used to stay in recordings/ until "Delete processed" removed them as
+    orphans, counting toward the size cap meanwhile."""
+    for path in glob.glob(os.path.join(cfg.DATA_DIR, "recordings", "wizard_test_*.mp3")):
+        try:
+            os.remove(path)
+        except OSError:
+            logger.warning("Could not delete wizard test recording %s", path)
 
 
 @bp.route("/wizard")
@@ -28,7 +52,7 @@ def wizard():
     from app.llm import has_api_key
     stored_keys = {p: has_api_key(p) for p in _PROVIDERS}
     return render_template("wizard.html", config=config, devices=devices, t=t,
-                           stored_keys=stored_keys)
+                           stored_keys=stored_keys, test_seconds=TEST_SECONDS)
 
 
 @bp.route("/wizard/test-llm", methods=["POST"])
@@ -60,9 +84,14 @@ def wizard_test_llm():
 
 @bp.route("/wizard/test-recording", methods=["POST"])
 def wizard_test_recording():
-    """Record 5 seconds; return filename. Blocks for the full 5s — UI must show spinner."""
+    """Record TEST_SECONDS; return filename. Blocks for the whole time; the
+    page polls /wizard/test-level meanwhile for live levels."""
+    global _test_recorder
     if server._recording_service.is_recording:
-        return jsonify({"error": "Cannot test recording while a meeting is being recorded."}), 409
+        return jsonify({"error": _t()["err_test_recording_busy"]}), 409
+    if not ffmpeg_available():
+        logger.error("Wizard test recording refused: ffmpeg not found")
+        return jsonify({"error": _t()["err_ffmpeg_missing"]}), 409
 
     # Test the devices picked on the page, not the saved ones: nothing is
     # saved until the wizard completes. A field left out falls back to config.
@@ -73,23 +102,43 @@ def wizard_test_recording():
                    for field in ("output_device", "input_device")}
     except (TypeError, ValueError) as exc:
         return jsonify({"error": f"Invalid setting: {exc}"}), 400
-    recordings_dir = os.path.join(cfg.DATA_DIR, "recordings")
-    os.makedirs(recordings_dir, exist_ok=True)
-    filename = f"wizard_test_{int(server._time.time())}.mp3"
-    filepath = os.path.join(recordings_dir, filename)
-    r = server.Recorder(**devices)
+    if not _test_lock.acquire(blocking=False):
+        return jsonify({"error": _t()["err_test_recording_busy"]}), 409
     try:
-        r.start()
-        server._time.sleep(5)
-        r.stop()
-        r.save(filepath)
-    except Exception as exc:
-        logger.exception("Wizard test recording failed")
-        # A throwaway 5-second test: unlike a real meeting (#88), its raw
-        # partial WAVs are not worth keeping when the mix fails.
-        r.discard()
-        return jsonify({"error": str(exc)}), 500
-    return jsonify({"filename": filename})
+        delete_test_recordings()  # only the latest test is ever played back
+        recordings_dir = os.path.join(cfg.DATA_DIR, "recordings")
+        os.makedirs(recordings_dir, exist_ok=True)
+        filename = f"wizard_test_{int(server._time.time())}.mp3"
+        filepath = os.path.join(recordings_dir, filename)
+        r = server.Recorder(**devices)
+        try:
+            r.start()
+            _test_recorder = r
+            server._time.sleep(TEST_SECONDS)
+            _test_recorder = None
+            r.stop()
+            r.save(filepath)
+        except Exception:
+            logger.exception("Wizard test recording failed")
+            # A throwaway test: unlike a real meeting (#88), its raw
+            # partial WAVs are not worth keeping when the mix fails.
+            r.discard()
+            return jsonify({"error": _t()["wizard_err_recording_log"]}), 500
+        return jsonify({"filename": filename})
+    finally:
+        _test_recorder = None
+        _test_lock.release()
+
+
+@bp.route("/wizard/test-level")
+def wizard_test_level():
+    """Live levels of the running test recording. Always 200: the page
+    polls on a race with the test's start and end."""
+    recorder = _test_recorder
+    if recorder is None:
+        return jsonify({"recording": False, "system": 0.0, "mic": 0.0})
+    levels = recorder.levels()
+    return jsonify({"recording": True, "system": levels["system"], "mic": levels["mic"]})
 
 
 @bp.route("/wizard/playback/<filename>")
@@ -193,6 +242,7 @@ def wizard_complete():
         config.update(devices)
         config["setup_complete"] = True
         cfg.save(config)
+    delete_test_recordings()  # setup is done; nothing plays them back any more
     return jsonify({"ok": True})
 
 
