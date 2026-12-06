@@ -12,31 +12,37 @@ on:
 permissions:
   contents: read
 
+# One release build at a time; never cancel one in progress.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
+          # No pip cache in the release build: a cache written by another
+          # workflow run must never feed what ships to users.
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
       # A tag like v1.0.2 must ship code that says it is 1.0.2. setup.iss
       # consistency is covered by the test suite (test_installer_script.py).
       - name: Verify tag matches app/version.py
+        env:
+          TAG: ${{ github.ref_name }}   # via env, never pasted into the script
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $tag = $env:TAG.TrimStart("v")
           $ver = python -c "from app.version import VERSION; print(VERSION)"
           if ($tag -ne $ver) {
             throw "Tag v$tag does not match app/version.py VERSION=$ver — bump the version (and setup.iss) before tagging."
@@ -50,7 +56,7 @@ jobs:
         run: pyinstaller installer/build.spec
 
       - name: Upload unsigned build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: FuseMark-unsigned-${{ github.ref_name }}
           path: dist/FuseMark/

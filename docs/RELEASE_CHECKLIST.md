@@ -12,7 +12,7 @@ Copy the list into the release PR or the milestone, and tick it off there.
   - `app/version.py` → `VERSION = "x.y.z"`
   - `installer/setup.iss` → `#define MyAppVersion "x.y.z"`
 - [ ] `docs/BRIEF.md` header updated (version + date); BRIEF.md and ARCHITECTURE.md describe what ships
-- [ ] CI is green on `main`: ruff, pytest, `node --test tests/js`, UI screenshots
+- [ ] CI is green on `main`: ruff, pytest, `node --test`, UI screenshots
 - [ ] UI screenshots (CI artifact or `python tests/ui/screenshots.py`) looked through in en and cs
 - [ ] Real-hardware pass from #124 done on the release candidate (tray, recording with real devices, Open note in Obsidian, …)
 

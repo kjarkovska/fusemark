@@ -1,0 +1,26 @@
+# Dependency updates (#145). Security fixes arrive as soon as an advisory is
+# published (repo setting "Dependabot security updates"); routine version
+# bumps come weekly and wait 7 days after a release, so a hijacked release
+# that gets yanked within days never reaches this repo.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      dev-tools:
+        patterns: ["ruff", "pytest", "playwright", "pyinstaller", "markdown", "zizmor", "pip-audit"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,5 @@
+# Supply-chain audit tools for the CI "supply-chain" job (#145), pinned like
+# everything else and kept up to date by Dependabot.
+
+zizmor==1.33.1      # GitHub Actions workflow security linter
+pip-audit==2.10.1   # checks pinned packages against known vulnerabilities
