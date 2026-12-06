@@ -8,7 +8,11 @@ Local meeting notes app for Windows 11. Records audio, transcribes locally with 
 
 ## Get FuseMark
 
-FuseMark is **free and open-source** (GPL v3). Clone the repo and run from source — no installer needed.
+FuseMark is **free and open-source** (GPL v3).
+
+- **Windows installer:** [download FuseMarkSetup.exe](https://github.com/kjarkovska/fusemark/releases/latest/download/FuseMarkSetup.exe) from the [latest release](https://github.com/kjarkovska/fusemark/releases/latest). It bundles ffmpeg; the first-run wizard downloads the transcription model. The installer is not code-signed yet, so Windows SmartScreen asks you to confirm (More info → Run anyway).
+- **Website:** <https://kjarkovska.github.io/fusemark/>
+- **From source:** see [Installation](#installation) below.
 
 If FuseMark saves you time, consider [sponsoring on GitHub](https://github.com/sponsors/kjarkovska) ☕
 
@@ -27,6 +31,8 @@ The source is licensed under **GPL v3** — see [License](#license).
 ---
 
 ## Installation
+
+Running from source (developers). Users of the installer can skip to [First Launch](#first-launch).
 
 ```bash
 git clone https://github.com/kjarkovska/fusemark.git

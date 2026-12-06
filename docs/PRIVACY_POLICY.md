@@ -30,9 +30,9 @@ servers. The developer cannot see your recordings, transcripts, notes, or settin
    scratch notes/context you entered to the LLM provider you configured (Anthropic,
    OpenAI, or Mistral), using **your own API key**. Raw audio is never sent. Your use
    of that provider is governed by their privacy policy:
-   - Anthropic — <https://www.anthropic.com/legal/privacy>
-   - OpenAI — <https://openai.com/policies/privacy-policy>
-   - Mistral — <https://mistral.ai/terms/>
+    - Anthropic — <https://www.anthropic.com/legal/privacy>
+    - OpenAI — <https://openai.com/policies/privacy-policy>
+    - Mistral — <https://mistral.ai/terms/>
 
 2. **Transcription model download → Hugging Face.** The first time you use a Whisper
    model, it is downloaded from Hugging Face Hub (a normal HTTPS file download).

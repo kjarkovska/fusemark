@@ -73,6 +73,7 @@ app/
 templates/   index.html (recorder + jobs panel + modals), settings.html (tabs), wizard.html
 static/      app.js (main window + job cards), style.css, fonts/ (Inter, self-hosted), img/
 installer/   build.spec (PyInstaller onedir), setup.iss (Inno Setup), README.md
+site/        website for GitHub Pages: index.html, style.css, img/, privacy template, build.py (not part of the app)
 tests/       pytest suite (autouse isolation of user data + keyring in conftest.py),
              js/ (node --test for app.js helpers), ui/screenshots.py (Playwright, en/cs)
 ```
@@ -192,6 +193,7 @@ graph LR
 - `installer/build.spec` builds a PyInstaller onedir bundle. In a frozen build, assets, templates, static files and prompt defaults are resolved from `sys._MEIPASS`.
 - `installer/setup.iss` builds the installer, which bundles ffmpeg, warns if WebView2 is missing, and removes the autostart Run-key value on uninstall.
 - CI (`.github/workflows/ci.yml`) runs ruff, pytest, node tests and the UI screenshots on Windows. On a `v*` tag, `release.yml` checks that the tag matches `app/version.py`, runs the tests and builds the bundle.
+- The website (GitHub Pages, #72) is built from `site/` by `site/build.py`: it copies the hand-written pages and screenshots, takes the font and logo from `static/`, and renders `docs/PRIVACY_POLICY.md` into `privacy.html`. `.github/workflows/pages.yml` publishes it on pushes to `main` that touch those files. The rest of `docs/` is never served. Plain HTML and CSS, no scripts and no third-party requests (checked by `tests/test_site.py`).
 
 ---
 
