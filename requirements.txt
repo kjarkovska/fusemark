@@ -75,7 +75,7 @@ pycparser==3.12
 pydantic==2.13.4
 pydantic-core==2.46.4
 python-dateutil==2.9.0.post0
-pythonnet==3.1.0
+pythonnet==3.2.1
 pywin32-ctypes==0.2.3
 pyyaml==6.0.3
 setuptools==84.2.1
