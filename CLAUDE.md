@@ -66,6 +66,7 @@ Update this section at the end of every session.
 
 All project documentation lives in the [`docs/`](docs/) folder:
 
+- [`site/`](site/) — Public website (GitHub Pages, https://kjarkovska.github.io/fusemark/): landing page + privacy page rendered from `docs/PRIVACY_POLICY.md` by `site/build.py`.
 - [`docs/BRIEF.md`](docs/BRIEF.md) — Product brief: what the app does on `main` — principles, pipeline, user flow, UI, wizard, data model, cost estimate, out-of-scope items.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — As-built architecture: module map, threads and startup order, job state machine, external boundaries, packaging, hexagonal review.
 - [`docs/REVIEWS.md`](docs/REVIEWS.md) — Rolling log of full-app reviews (newest first).
@@ -78,6 +79,8 @@ All project documentation lives in the [`docs/`](docs/) folder:
 Work is tracked as GitHub issues grouped into milestones (e.g. `v1.2`). One branch and one squash-merged PR per issue (or per tightly related group), from an up-to-date `main`.
 
 Every PR that changes behaviour, the UI, the wizard, settings, job states or the data model updates `docs/BRIEF.md` and/or `docs/ARCHITECTURE.md` in the same PR; the PR description says which sections changed, or why none needed to. UI changes are rendered with `python tests/ui/screenshots.py` and checked in en and cs before handover.
+
+The website (`site/`, published to GitHub Pages) is kept up to date the same way: a PR that changes what a user sees or gets — features, requirements, supported languages/providers, privacy-relevant data flows, cost, the main window's look — updates `site/index.html` (and `site/img/` if a pictured screen changed) in the same PR. A change to what leaves the machine updates `docs/PRIVACY_POLICY.md` too (it becomes the site's privacy page). The PR description says what changed on the site, or why nothing needed to.
 
 ## Tech Stack
 

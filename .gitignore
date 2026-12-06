@@ -26,6 +26,7 @@ screenshots/
 # Packaging artifacts (bundled at build time, not committed)
 installer/ffmpeg/*.exe
 installer/Output/
+_site/
 
 # Local design handoff material (not for GitHub)
 design_handoff_fusemark/

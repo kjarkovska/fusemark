@@ -7,3 +7,4 @@ ruff==0.15.16
 pytest==9.0.3
 playwright==1.65.3   # tests/ui/screenshots.py (#123); browsers: python -m playwright install chromium
 pyinstaller==6.21.0   # release builds only; keep in sync with local build machine
+markdown==3.11.4     # site/build.py renders docs/PRIVACY_POLICY.md for GitHub Pages (#72)

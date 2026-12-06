@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FuseMark — meeting notes for Windows, audio stays on your computer</title>
+  <meta name="description" content="FuseMark records your meetings on Windows 11, transcribes them on your own computer and writes structured Markdown notes into Obsidian, Logseq or any folder. Free and open source.">
+  <link rel="icon" href="img/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./"><img src="img/logo-mark.svg" alt="" width="24" height="24"><span><b>Fuse</b>Mark</span></a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/kjarkovska/fusemark">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="hero-text">
+        <h1>Meeting notes for Windows.<br><span class="accent">Your audio never leaves your computer.</span></h1>
+        <p class="lead">FuseMark records the meeting sound and your microphone, transcribes it on your own computer, and writes structured notes into Obsidian, Logseq or any Markdown folder.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/kjarkovska/fusemark/releases/latest/download/FuseMarkSetup.exe">Download for Windows</a>
+          <a class="btn btn-ghost" href="https://github.com/kjarkovska/fusemark/releases/latest">Release notes</a>
+        </div>
+        <p class="small muted">Windows 11 · free and open source (GPL v3) · about 125 MB</p>
+      </div>
+      <img class="shot hero-shot" src="img/main-window.png" width="1200" height="870"
+           alt="FuseMark main window: the recorder on the left and the processing queue with transcribing, queued and finished meetings on the right">
+    </section>
+
+    <section id="how" class="wrap">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li>
+          <span class="step-no">1</span>
+          <h3>Record</h3>
+          <p>Start recording from the window or the tray icon. FuseMark captures what you hear (Teams, Zoom, Meet, anything) and what you say, as two streams. Jot quick notes while you talk.</p>
+        </li>
+        <li>
+          <span class="step-no">2</span>
+          <h3>Transcribe on your computer</h3>
+          <p>When you stop, the recording is transcribed locally with Whisper. No upload, no cloud speech service, no cost. A glossary of your names and terms keeps the spelling right.</p>
+        </li>
+        <li>
+          <span class="step-no">3</span>
+          <h3>Get your notes</h3>
+          <p>An AI model of your choice turns the transcript into a note with summary, decisions and action items, saved as Markdown in your vault. Or keep just the transcript.</p>
+        </li>
+      </ol>
+
+      <div class="note-demo">
+        <div class="note-demo-text">
+          <h3>A note you can actually use</h3>
+          <p>Notes follow your own template and land in the folder you pick, ready to link and search. Action items are checkboxes. Meetings can be in one language and notes in another.</p>
+          <p>Back-to-back meetings are fine: recording and processing are separate, so you can start the next call while the last one is still being transcribed.</p>
+        </div>
+<pre class="note" aria-label="Example of a generated meeting note"><span class="md-meta">---
+date: 2026-12-06
+type: meeting
+tags: [meeting]
+---</span>
+<span class="md-h"># Quarterly planning</span>
+
+<span class="md-h">## Summary</span>
+The team agreed to ship the import
+feature before the January release
+and to move the pricing review to Q2.
+
+<span class="md-h">## Decisions</span>
+- Import ships in v1.2
+- Pricing review moves to Q2
+
+<span class="md-h">## Action Items</span>
+- [ ] Draft the release notes — Petra
+- [ ] Book the Q2 pricing workshop — Tom</pre>
+      </div>
+    </section>
+
+    <section id="privacy" class="wrap band">
+      <h2>Private by design</h2>
+      <div class="two-col">
+        <div>
+          <h3 class="ok">Stays on your computer</h3>
+          <ul>
+            <li>Audio recordings, always</li>
+            <li>Transcription (Whisper runs locally)</li>
+            <li>Your notes, transcripts and settings</li>
+            <li>API keys, kept in Windows Credential Manager</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Leaves your computer, only if you choose</h3>
+          <ul>
+            <li>The transcript text, sent to the AI provider you picked, with your own key, to write the note</li>
+            <li>Nothing at all in transcript-only mode</li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted">No account, no analytics, no telemetry, no FuseMark servers. Read the full <a href="privacy.html">privacy policy</a>.</p>
+    </section>
+
+    <section class="wrap">
+      <h2>A closer look</h2>
+      <div class="gallery">
+        <figure>
+          <img class="shot" src="img/recording.png" width="640" height="342" alt="The recorder during a meeting: timer, live sound level and a Stop recording button" loading="lazy">
+          <figcaption>Recording, with a live level meter and quick notes</figcaption>
+        </figure>
+        <figure>
+          <img class="shot" src="img/wizard-mode.png" width="600" height="464" alt="Setup wizard step asking whether FuseMark should produce a transcript with AI notes or a transcript only" loading="lazy">
+          <figcaption>A short setup wizard on first start</figcaption>
+        </figure>
+        <figure class="wide">
+          <img class="shot" src="img/settings-ai.png" width="1200" height="390" alt="Settings: AI provider, meeting language, notes language and the transcription model" loading="lazy">
+          <figcaption>Choose the AI provider, the meeting language and the notes language</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="requirements" class="wrap">
+      <h2>What you need</h2>
+      <div class="two-col">
+        <ul>
+          <li><b>Windows 11</b></li>
+          <li>About 2 GB of disk space for the transcription model, downloaded once during setup</li>
+          <li>For AI notes: an API key from <b>Anthropic</b> (Claude), <b>OpenAI</b> or <b>Mistral</b></li>
+          <li>For transcripts only: nothing else</li>
+        </ul>
+        <table class="cost">
+          <caption>Typical monthly cost for ~40 hours of meetings</caption>
+          <tr><td>Transcription</td><td>$0, it runs on your computer</td></tr>
+          <tr><td>Transcript-only mode</td><td>$0</td></tr>
+          <tr><td>Notes with Claude Haiku</td><td>about $1–2</td></tr>
+          <tr><td>Notes with GPT-4o mini or Mistral Small</td><td>under $0.50</td></tr>
+        </table>
+      </div>
+      <p class="small muted">You pay the AI provider directly, at their prices. FuseMark itself is free.</p>
+    </section>
+
+    <section id="faq" class="wrap">
+      <h2>Questions</h2>
+      <details>
+        <summary>Windows says "Windows protected your PC". Is that safe?</summary>
+        <p>The installer is not code-signed yet, so Windows SmartScreen shows this warning for any new, unsigned program. Click <b>More info</b>, then <b>Run anyway</b>. The installer is built from this public source code by the release process on GitHub.</p>
+      </details>
+      <details>
+        <summary>Which AI provider should I pick?</summary>
+        <p>Claude Haiku from Anthropic is the default. GPT-4o mini and Mistral Small cost less. All three work; you can switch any time in Settings.</p>
+      </details>
+      <details>
+        <summary>Does it work with Obsidian, Logseq or Notion?</summary>
+        <p>Notes are plain Markdown files written to a folder you choose, so any app that reads a Markdown folder works: Obsidian, Logseq and many others. In an Obsidian vault the "Open note" button opens the note directly in Obsidian. Notion does not read local folders, but you can import the files.</p>
+      </details>
+      <details>
+        <summary>Which languages does it understand?</summary>
+        <p>Meetings in English, Czech, German, French, Polish, Slovak, Spanish or Italian, or let it detect the language. Set the meeting language in Settings or per meeting, and choose separately which language the notes are written in. The app itself is in English and Czech.</p>
+      </details>
+      <details>
+        <summary>Do the other people in the meeting know they are recorded?</summary>
+        <p>FuseMark does not join the call or announce itself; it records your computer's sound. Tell people you are recording and follow the rules on recording consent where you live.</p>
+      </details>
+      <details>
+        <summary>Can I import a recording or a transcript I already have?</summary>
+        <p>Yes. Import an audio file to transcribe it locally, or paste a transcript from Teams, Zoom or elsewhere to get notes from it.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span><b>Fuse</b>Mark · free and open source under GPL v3</span>
+      <nav>
+        <a href="https://github.com/kjarkovska/fusemark">Source code</a>
+        <a href="https://github.com/kjarkovska/fusemark/issues">Report a problem</a>
+        <a href="https://github.com/sponsors/kjarkovska">Sponsor</a>
+        <a href="privacy.html">Privacy policy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

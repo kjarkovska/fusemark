@@ -1,0 +1,57 @@
+name: Pages
+
+# Publishes the website (site/ + docs/PRIVACY_POLICY.md) to GitHub Pages (#72).
+# docs/ itself is never served: only what site/build.py puts in _site.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/PRIVACY_POLICY.md"
+      - "static/fonts/**"
+      - "static/img/logo-mark.svg"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; never cancel one that is already publishing.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build site
+        run: |
+          pip install "$(grep '^markdown==' requirements-dev.txt | cut -d' ' -f1)"
+          python site/build.py _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

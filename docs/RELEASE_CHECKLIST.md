@@ -34,6 +34,7 @@ Copy the list into the release PR or the milestone, and tick it off there.
 - [ ] Install over the previous version: the app starts, existing jobs/config/glossary are kept
 - [ ] Update banner: an install of the previous version shows the new release (Settings → Check now)
 - [ ] Milestone closed
+- [ ] Website (`site/`): if the UI changed visibly, refresh the screenshots in `site/img/` from `tests/ui/screenshots.py` (crop out local paths); check the feature list, FAQ and cost table still match BRIEF. The download button needs no change (`releases/latest`).
 
 ## 4. After
 
