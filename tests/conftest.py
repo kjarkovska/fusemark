@@ -45,6 +45,8 @@ def _ffmpeg_available(monkeypatch):
     Tests mock the Recorder and never run ffmpeg, so report it as present
     regardless of the machine; tests of the guard override this."""
     monkeypatch.setattr("app.recording_service.ffmpeg_available", lambda: True)
+    import app.server  # noqa: F401  (loads the route modules in their real order)
+    monkeypatch.setattr("app.routes.wizard.ffmpeg_available", lambda: True)
 
 
 @pytest.fixture

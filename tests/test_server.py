@@ -1320,6 +1320,102 @@ def test_wizard_test_recording_cleans_up_on_save_failure(flask_client, tmp_path,
     mock_rec.discard.assert_called()
 
 
+
+# -- Wizard test recording: levels, cleanup, translated errors (#141) -------
+
+def _fake_test_recorder():
+    rec = MagicMock()
+    rec.save.side_effect = lambda path: open(path, "wb").close()
+    rec.levels.return_value = {"system": 0.12, "mic": 0.05, "system_bytes": 10, "mic_bytes": 10,
+                               "system_silent": False, "mic_silent": False}
+    return rec
+
+
+def test_wizard_test_level_idle(flask_client):
+    assert flask_client.get("/wizard/test-level").get_json() == {"recording": False, "system": 0.0, "mic": 0.0}
+
+
+def test_wizard_test_recording_exposes_recorder_while_it_runs(flask_client, tmp_path, monkeypatch):
+    from app.routes import wizard
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    rec = _fake_test_recorder()
+    seen = []
+    with patch("app.server.Recorder", return_value=rec),          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: seen.append(wizard._test_recorder))):
+        assert flask_client.post("/wizard/test-recording").status_code == 200
+    assert seen == [rec]
+    assert wizard._test_recorder is None
+
+
+def test_wizard_test_level_reports_running_test(flask_client, monkeypatch):
+    monkeypatch.setattr("app.routes.wizard._test_recorder", _fake_test_recorder())
+    assert flask_client.get("/wizard/test-level").get_json() == {"recording": True, "system": 0.12, "mic": 0.05}
+
+
+def test_wizard_test_recording_replaces_previous_test_file(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    rec_dir = tmp_path / "recordings"
+    rec_dir.mkdir()
+    (rec_dir / "wizard_test_1.mp3").write_bytes(b"old")
+    (rec_dir / "meeting.mp3").write_bytes(b"real")  # not a test file: kept
+    with patch("app.server.Recorder", return_value=_fake_test_recorder()),          patch("app.server._time", MagicMock(time=lambda: 2, sleep=lambda n: None)):
+        r = flask_client.post("/wizard/test-recording")
+    assert sorted(p.name for p in rec_dir.iterdir()) == ["meeting.mp3", "wizard_test_2.mp3"]
+    assert r.get_json()["filename"] == "wizard_test_2.mp3"
+
+
+def test_wizard_complete_deletes_test_recordings(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    rec_dir = tmp_path / "recordings"
+    rec_dir.mkdir()
+    (rec_dir / "wizard_test_5.mp3").write_bytes(b"x")
+    (rec_dir / "meeting.mp3").write_bytes(b"real")
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": False, "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 200
+    assert [p.name for p in rec_dir.iterdir()] == ["meeting.mp3"]
+
+
+@pytest.mark.parametrize("ui, text", [("en", "already running"), ("cs", "už běží")])
+def test_wizard_test_recording_busy_message_is_translated(flask_client, tmp_path, monkeypatch, ui, text):
+    from app.routes import wizard
+    _use_tmp_config(tmp_path, monkeypatch, ui_language=ui)
+    assert wizard._test_lock.acquire(blocking=False)  # a test already running
+    try:
+        with patch("app.server.Recorder") as rec_cls:
+            r = flask_client.post("/wizard/test-recording")
+    finally:
+        wizard._test_lock.release()
+    assert r.status_code == 409
+    assert text in r.get_json()["error"]
+    rec_cls.assert_not_called()
+
+
+def test_wizard_test_recording_refuses_without_ffmpeg(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, ui_language="cs")
+    monkeypatch.setattr("app.routes.wizard.ffmpeg_available", lambda: False)
+    with patch("app.server.Recorder") as rec_cls:
+        r = flask_client.post("/wizard/test-recording")
+    assert r.status_code == 409
+    assert "ffmpeg" in r.get_json()["error"] and "Přeinstalujte" in r.get_json()["error"]
+    rec_cls.assert_not_called()
+
+
+def test_wizard_test_recording_failure_hides_exception_text(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, ui_language="en")
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    rec = _fake_test_recorder()
+    rec.start.side_effect = OSError("[Errno -9996] Invalid output device")
+    with patch("app.server.Recorder", return_value=rec),          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: None)):
+        r = flask_client.post("/wizard/test-recording")
+    assert r.status_code == 500
+    assert r.get_json()["error"] == "The test recording failed. Check the devices above and try again."
+    # the lock is released, so the next test can run
+    from app.routes import wizard
+    assert wizard._test_lock.acquire(blocking=False)
+    wizard._test_lock.release()
+
 def test_wizard_playback_serves_file(flask_client, tmp_path, monkeypatch):
     import app.config as cfg
     monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
@@ -2030,6 +2126,7 @@ _EXPECTED_ROUTES = {
     ("/wizard/reset", ("POST",)),
     ("/wizard/test-llm", ("POST",)),
     ("/wizard/test-recording", ("POST",)),
+    ("/wizard/test-level", ("GET",)),
     ("/wizard/ui-language", ("POST",)),
 }
 

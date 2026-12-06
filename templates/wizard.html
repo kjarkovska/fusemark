@@ -98,6 +98,10 @@
     .wizard-card button:disabled { opacity: 0.5; cursor: not-allowed; }
     .wizard-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .wizard-top { margin-bottom: 20px; }
+    .wizard-levels { margin-top: 10px; display: grid; gap: 6px; }
+    .wizard-level-row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+    .wizard-level-track { height: 8px; border-radius: 4px; background: var(--input); border: 1px solid var(--border); overflow: hidden; }
+    .wizard-level-fill { height: 100%; width: 0; background: var(--green); transition: width 0.2s linear; }
     .wizard-top .wizard-counter { margin-bottom: 0; }
     .wizard-lang { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
     .wizard-lang button { background: transparent; border: 0; color: var(--muted); font-size: 12px; padding: 4px 10px; cursor: pointer; }
@@ -163,6 +167,17 @@
         <button class="btn-secondary" id="wizard-rec-btn" onclick="testRecording()">{{ t.wizard_btn_test_recording }}</button>
         <p class="field-hint">{{ t.wizard_test_recording_hint }}</p>
         <div id="wizard-audio-status" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
+        <!-- Live levels while the test records (#141): both should move -->
+        <div class="wizard-levels" id="wizard-levels" style="display:none">
+          <div class="wizard-level-row">
+            <span>{{ t.label_level_system }}</span>
+            <div class="wizard-level-track"><div class="wizard-level-fill" id="wizard-level-system"></div></div>
+          </div>
+          <div class="wizard-level-row">
+            <span>{{ t.label_level_mic }}</span>
+            <div class="wizard-level-track"><div class="wizard-level-fill" id="wizard-level-mic"></div></div>
+          </div>
+        </div>
         <audio id="wizard-playback" class="wizard-audio-player" controls style="display:none"></audio>
       </div>
     </div>
@@ -593,11 +608,47 @@
   }
 
   // -- Audio step: test recording --
+  const TEST_SECONDS = {{ test_seconds }};
+  let testLevelInterval = null;
+
+  // Same scale as the recorder's meter (levelToBarHeight in app.js)
+  function setTestLevel(id, level) {
+    document.getElementById(id).style.width = Math.round(Math.min(1, level * 6) * 100) + '%';
+  }
+
+  function startTestLevels(statusEl) {
+    const started = Date.now();
+    document.getElementById('wizard-levels').style.display = '';
+    const tick = async () => {
+      const left = Math.max(0, Math.ceil(TEST_SECONDS - (Date.now() - started) / 1000));
+      statusEl.textContent = window.STRINGS.wizard_test_recording_now.replace('{seconds}', left);
+      try {
+        const d = await fetch('/wizard/test-level').then(r => r.json());
+        setTestLevel('wizard-level-system', d.system);
+        setTestLevel('wizard-level-mic', d.mic);
+      } catch (e) {}
+    };
+    tick();
+    testLevelInterval = setInterval(tick, 250);
+  }
+
+  function stopTestLevels() {
+    clearInterval(testLevelInterval);
+    testLevelInterval = null;
+    document.getElementById('wizard-levels').style.display = 'none';
+    setTestLevel('wizard-level-system', 0);
+    setTestLevel('wizard-level-mic', 0);
+  }
+
   async function testRecording() {
     const btn = document.getElementById('wizard-rec-btn');
     const statusEl = document.getElementById('wizard-audio-status');
+    const audio = document.getElementById('wizard-playback');
     btn.disabled = true;
-    statusEl.textContent = window.STRINGS.wizard_recording_in_progress;
+    audio.pause();
+    audio.style.display = 'none';
+    statusEl.className = '';
+    startTestLevels(statusEl);
     try {
       // The devices selected above, which aren't saved until Done
       const res = await fetch('/wizard/test-recording', {
@@ -609,15 +660,18 @@
         }),
       });
       const data = await res.json();
+      stopTestLevels();
       if (data.filename) {
         statusEl.textContent = window.STRINGS.wizard_playback_ready;
-        const audio = document.getElementById('wizard-playback');
         audio.src = '/wizard/playback/' + data.filename;
         audio.style.display = '';
       } else {
+        statusEl.className = 'wizard-error';
         statusEl.textContent = data.error || window.STRINGS.wizard_err_recording;
       }
     } catch (e) {
+      stopTestLevels();
+      statusEl.className = 'wizard-error';
       statusEl.textContent = window.STRINGS.wizard_err_recording;
     }
     btn.disabled = false;
