@@ -113,7 +113,8 @@ class RecordingService:
 
         if self._tray:
             self._tray.set_recording(True)
-            self._tray.set_tooltip("FuseMark — Nahrávám")
+            from app.i18n import current_strings
+            self._tray.set_tooltip(current_strings()["tray_tooltip_recording"])
         if self.on_recording:
             self.on_recording(True)
 

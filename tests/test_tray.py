@@ -80,6 +80,16 @@ def test_set_recording_updates_menu():
     assert tray._icon.menu.items[0].text == "Stop Recording"
 
 
+def test_menu_follows_ui_language():
+    import app.config as cfg
+    tray = _tray()
+    tray._icon = MagicMock()
+    cfg.save({**cfg.DEFAULTS, "ui_language": "cs"})
+    tray.refresh_menu()
+    assert [i.text for i in tray._icon.menu.items] == ["Spustit nahrávání", "Otevřít", "Ukončit"]
+    assert tray._icon.menu.items[1].default  # left-click still opens the window (#84)
+
+
 def test_notify_never_raises():
     tray = _tray()
     tray._icon = MagicMock()

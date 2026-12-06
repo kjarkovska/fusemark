@@ -24,6 +24,7 @@ from app import error_codes
 from app import queue as q
 from app import config as cfg
 from app.config import notes_language_name
+from app.i18n import get_strings
 from app.exceptions import ModelNotReadyError, LLMRateLimitError, LLMTransientError
 from app.transcription import transcribe
 from app.llm import generate_notes, suggest_glossary_terms
@@ -174,13 +175,20 @@ class Worker:
         if self.on_tooltip:
             self.on_tooltip("FuseMark")
 
+    def _strings(self):
+        """UI strings in the configured interface language (#130)."""
+        return get_strings(self._config_loader().get("ui_language", "en"))
+
+    def _label(self, job):
+        """The meeting name, or the localized default for an unnamed one."""
+        return job.get("label") or self._strings()["default_meeting_name"]
+
     def _transcribe(self, job_id, job):
-        label = job.get("label") or "Porada"
         q.set_status(job_id, "transcribing")
         if self.on_transcribing:
             self.on_transcribing(True)
         if self.on_tooltip:
-            self.on_tooltip(f"FuseMark — Přepisuji: {label}")
+            self.on_tooltip(self._strings()["tray_tooltip_transcribing"].format(label=self._label(job)))
         try:
             audio_path = job.get("audio_path") or job.get("recording_path")
             if not audio_path:
@@ -193,10 +201,9 @@ class Worker:
                 self.on_transcribing(False)
 
     def _generate(self, job_id, job):
-        label = job.get("label") or "Porada"
         q.set_status(job_id, "generating")
         if self.on_tooltip:
-            self.on_tooltip(f"FuseMark — Generuji poznámky: {label}")
+            self.on_tooltip(self._strings()["tray_tooltip_generating"].format(label=self._label(job)))
         config = self._config_loader()
         vault_path = config.get("vault_path", "")
         if not vault_path:
@@ -228,7 +235,7 @@ class Worker:
             raise _RetryableError(str(exc), error_code=error_codes.LLM_UNAVAILABLE) from exc
 
         out_path = save_note(
-            note, job.get("label", ""), job.get("folder", "Other"), vault_path, date_str=date_str,
+            note, self._label(job), job.get("folder", "Other"), vault_path, date_str=date_str,
             existing_path=job.get("output_note_path") or None,
         )
         q.update_job(job_id, output_note_path=out_path)
@@ -254,9 +261,8 @@ class Worker:
     def _save_job_transcript(self, job_id, job, vault_path, config):
         """Save (or overwrite, on retry / later "Generate notes") the job's
         transcript file, with the user's scratch notes appended."""
-        from app.i18n import get_strings
         transcript_path = save_transcript(
-            job.get("transcript") or "", job.get("label", ""), vault_path,
+            job.get("transcript") or "", self._label(job), vault_path,
             date_str=job.get("meeting_date", "") or "",
             existing_path=job.get("transcript_path") or None,
             scratch_notes=job.get("scratch_notes") or "",

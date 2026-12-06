@@ -23,3 +23,12 @@ def test_salvage_runs_before_recover_interrupted_jobs():
         "crash-orphaned recording gets marked 'error' before salvage gets "
         "a chance to recover it."
     )
+
+
+def test_tray_error_is_localized():
+    import app.config as cfg
+    assert main_module._tray_error("tray_notify_start_failed", ({"error": "mic busy"}, 409)) == \
+        "Recording did not start: mic busy"
+    cfg.save({**cfg.DEFAULTS, "ui_language": "cs"})
+    assert main_module._tray_error("tray_notify_save_failed", ({}, 500)) == \
+        "Nahrávku se nepodařilo uložit: neznámá chyba"

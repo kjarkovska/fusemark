@@ -91,7 +91,7 @@ def test_save_note_uses_date_str(vault):
 
 def test_save_note_fallback_label(vault):
     path = save_note("content", "", "Other", vault, date_str="2026-01-01")
-    assert "Porada" in os.path.basename(path)
+    assert "Meeting" in os.path.basename(path)  # English code default; the worker passes the localized name
 
 
 def test_save_note_creates_folder(tmp_path):

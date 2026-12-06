@@ -30,6 +30,7 @@ def route_settings_save():
 
     with cfg.lock():
         config = cfg.load()
+        old_ui_language = config.get("ui_language")
         for key in ("vault_path", "whisper_model", "log_level", "default_template", "llm_provider", "ui_language"):
             if key in data:
                 config[key] = data[key]
@@ -52,6 +53,10 @@ def route_settings_save():
         if "generate_notes_default" in data:
             config["generate_notes_default"] = bool(data["generate_notes_default"])
         cfg.save(config)
+    if config.get("ui_language") != old_ui_language:
+        tray = server._recording_service.tray
+        if tray:
+            tray.refresh_menu()  # tray menu labels follow the UI language (#130)
     return jsonify({"ok": True})
 
 

@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request
 from app import config as cfg
 from app import queue as q
 from app import server
+from app.i18n import current_strings
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +37,14 @@ def route_import_transcript():
     )
     q.set_status(job_id, "queued")
 
+    _tooltip_import()
+    return jsonify({"job_id": job_id})
+
+
+def _tooltip_import():
     tray = server._recording_service.tray
     if tray:
-        tray.set_tooltip("FuseMark — Zpracovávám import")
-
-    return jsonify({"job_id": job_id})
+        tray.set_tooltip(current_strings()["tray_tooltip_import"])
 
 
 @bp.route("/import-audio", methods=["POST"])
@@ -54,7 +58,8 @@ def route_import_audio():
     allowed = {".mp3", ".wav", ".m4a", ".ogg", ".flac"}
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in allowed:
-        return jsonify({"error": f"nepodporovaný formát (povoleno: {', '.join(sorted(allowed))})"}), 400
+        return jsonify({"error": current_strings()["err_unsupported_format"].format(
+            formats=", ".join(sorted(allowed)))}), 400
 
     data = request.form
     job_id = q.create_job(
@@ -82,11 +87,7 @@ def route_import_audio():
                           if cfg.language_code_valid(data.get("meeting_language")) else None),
     )
     q.set_status(job_id, "queued")
-
-    tray = server._recording_service.tray
-    if tray:
-        tray.set_tooltip("FuseMark — Zpracovávám import")
-
+    _tooltip_import()
     return jsonify({"job_id": job_id})
 
 
