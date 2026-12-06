@@ -1262,6 +1262,38 @@ def test_wizard_test_recording_returns_filename(flask_client, tmp_path, monkeypa
     assert data["filename"].startswith("wizard_test_")
 
 
+def test_wizard_test_recording_uses_devices_selected_on_page(flask_client, tmp_path, monkeypatch):
+    """The dropdowns aren't saved until Done; the test must record with them."""
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, output_device=7, input_device=1)
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    mock_rec = MagicMock()
+    mock_rec.save.side_effect = lambda path: open(path, "wb").close()
+    with patch("app.server.Recorder", return_value=mock_rec) as rec_cls,          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: None)):
+        r = flask_client.post("/wizard/test-recording", data=json.dumps(
+            {"output_device": "9", "input_device": None}), content_type="application/json")
+    assert r.status_code == 200
+    rec_cls.assert_called_once_with(output_device=9, input_device=None)
+
+
+def test_wizard_test_recording_without_body_uses_saved_devices(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, output_device=7, input_device=1)
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    mock_rec = MagicMock()
+    mock_rec.save.side_effect = lambda path: open(path, "wb").close()
+    with patch("app.server.Recorder", return_value=mock_rec) as rec_cls,          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: None)):
+        flask_client.post("/wizard/test-recording")
+    rec_cls.assert_called_once_with(output_device=7, input_device=1)
+
+
+def test_wizard_test_recording_rejects_bad_device(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    with patch("app.server.Recorder") as rec_cls:
+        r = flask_client.post("/wizard/test-recording", data=json.dumps({"input_device": "-3"}),
+                              content_type="application/json")
+    assert r.status_code == 400
+    rec_cls.assert_not_called()
+
+
 def test_wizard_test_recording_rejected_while_real_recording_active(flask_client, tmp_path, monkeypatch):
     import app.config as cfg
     import app.server as srv

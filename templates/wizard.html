@@ -161,6 +161,7 @@
       </div>
       <div class="field">
         <button class="btn-secondary" id="wizard-rec-btn" onclick="testRecording()">{{ t.wizard_btn_test_recording }}</button>
+        <p class="field-hint">{{ t.wizard_test_recording_hint }}</p>
         <div id="wizard-audio-status" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
         <audio id="wizard-playback" class="wizard-audio-player" controls style="display:none"></audio>
       </div>
@@ -598,7 +599,15 @@
     btn.disabled = true;
     statusEl.textContent = window.STRINGS.wizard_recording_in_progress;
     try {
-      const res = await fetch('/wizard/test-recording', {method: 'POST'});
+      // The devices selected above, which aren't saved until Done
+      const res = await fetch('/wizard/test-recording', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          output_device: document.getElementById('wizard-output-device').value || null,
+          input_device: document.getElementById('wizard-input-device').value || null,
+        }),
+      });
       const data = await res.json();
       if (data.filename) {
         statusEl.textContent = window.STRINGS.wizard_playback_ready;

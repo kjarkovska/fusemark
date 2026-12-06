@@ -64,15 +64,20 @@ def wizard_test_recording():
     if server._recording_service.is_recording:
         return jsonify({"error": "Cannot test recording while a meeting is being recorded."}), 409
 
+    # Test the devices picked on the page, not the saved ones: nothing is
+    # saved until the wizard completes. A field left out falls back to config.
     config = cfg.load()
+    data = request.get_json(silent=True) or {}
+    try:
+        devices = {field: cfg.parse_device_index(data[field]) if field in data else config.get(field)
+                   for field in ("output_device", "input_device")}
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": f"Invalid setting: {exc}"}), 400
     recordings_dir = os.path.join(cfg.DATA_DIR, "recordings")
     os.makedirs(recordings_dir, exist_ok=True)
     filename = f"wizard_test_{int(server._time.time())}.mp3"
     filepath = os.path.join(recordings_dir, filename)
-    r = server.Recorder(
-        output_device=config.get("output_device"),
-        input_device=config.get("input_device"),
-    )
+    r = server.Recorder(**devices)
     try:
         r.start()
         server._time.sleep(5)

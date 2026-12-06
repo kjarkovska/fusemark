@@ -211,6 +211,7 @@ Hints sit behind ⓘ tooltips next to field labels.
 | 6 Output folder | 5 Output folder |
 
 - **Language:** a fresh install (no `config.json` yet) starts in the Windows display language: Czech Windows → Czech, anything else → English. The default meeting language follows the same guess. The welcome step has an **English | Čeština** switch that saves the choice and reloads the page. During setup the meeting language follows the switch too, and the model step shows it to confirm. The switch shows on the welcome step only, so the reload can't lose anything typed on later steps.
+- **Test recording** (audio step): 5 s with the devices currently selected on the page (they aren't saved until Done), mixed by ffmpeg like a real meeting and played back in the page. A hint asks the user to play some audio and speak, so both streams can be heard.
 - The step counter and Back/Next follow the chosen path; changing the mode on step 3 updates the counter.
 - The model download doesn't block: it starts on Next from the model step (or with Download) and runs in the background. Only Done on the last step waits for it, with the progress shown there.
 - There is no "Skip": AI notes can't be turned on without a key. On a re-run, a key already in Credential Manager counts, and the field can stay empty. `/wizard/complete` refuses notes on without a key (400), so the check doesn't rely on the page alone.
