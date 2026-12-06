@@ -97,8 +97,8 @@ graph TD
     tray -->|"start/stop/open/quit"| svc
     flask --> svc["RecordingService"]
     svc --> rec["Recorder"]
-    rec --> partial["recordings/.partial/&lt;job&gt;.{system,mic}.wav"]
-    partial -->|"stop: ffmpeg mix"| mp3["recordings/&lt;job&gt;.mp3"]
+    rec --> partial["recordings/.partial/job_id.{system,mic}.wav"]
+    partial -->|"stop: ffmpeg mix"| mp3["recordings/job_id.mp3"]
     svc -->|"job → queued"| db[("jobs.db")]
 
     wa -->|"poll 5 s: queued, no transcript, due"| db
@@ -107,7 +107,7 @@ graph TD
     tr -->|"transcript"| save_t["notes.save_transcript()<br/>vault/FuseMark/Transcripts"]
     save_t -->|"generate_notes = 1"| llm["llm/ dispatcher<br/>anthropic · openai · mistral"]
     wi --> llm
-    llm -->|"markdown"| save_n["notes.save_note()<br/>vault/FuseMark/Meetings/&lt;folder&gt;"]
+    llm -->|"markdown"| save_n["notes.save_note()<br/>vault/FuseMark/Meetings/folder"]
     llm -.->|"optional"| sugg["suggest_glossary_terms()<br/>→ jobs.glossary_terms"]
 ```
 
@@ -136,11 +136,11 @@ stateDiagram-v2
     transcribing --> generating : generate_notes = 1
 
     generating --> done : note saved
-    generating --> queued : temporary error, retry_count < 5 (next_attempt_at = now + 30 s…30 min)
+    generating --> queued : temporary error, under 5 retries (next_attempt_at = now + 30 s to 30 min)
     generating --> error : permanent error, or retries exhausted
 
-    error --> queued : Retry (retry_count = 0; re-mixes partials if needed)
-    done --> queued : "Generate notes" on a transcript-only job (import track)
+    error --> queued : Retry (retry_count reset, partials re-mixed if needed)
+    done --> queued : Generate notes on a transcript-only job (import track)
     done --> [*]
 ```
 
