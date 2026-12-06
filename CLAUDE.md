@@ -69,6 +69,7 @@ All project documentation lives in the [`docs/`](docs/) folder:
 - [`docs/BRIEF.md`](docs/BRIEF.md) — Product brief: what the app does on `main` — principles, pipeline, user flow, UI, wizard, data model, cost estimate, out-of-scope items.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — As-built architecture: module map, threads and startup order, job state machine, external boundaries, packaging, hexagonal review.
 - [`docs/REVIEWS.md`](docs/REVIEWS.md) — Rolling log of full-app reviews (newest first).
+- [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) — Ordered checklist for every release (build commands in `installer/README.md`).
 
 **Read BRIEF.md and ARCHITECTURE.md at the start of a session before making any changes.**
 

@@ -1,43 +1,42 @@
-# Release Checklist (v1.0.0)
+# Release Checklist
 
-A single page to follow when cutting the first public release. Build mechanics live
-in [`installer/README.md`](../installer/README.md); this is the ordered to-do list.
+Follow this for every release, top to bottom. Commands live in [`installer/README.md`](../installer/README.md); this page is the order and the checks.
 
-## 0. Name & trademark
+Copy the list into the release PR or the milestone, and tick it off there.
 
-- [x] Final product name chosen: **FuseMark**
+## 1. Before tagging
 
-## 1. Code & docs
+- [ ] The milestone's issues are closed, or the leftovers are moved to the next milestone
+- [ ] `main` is up to date locally; no uncommitted changes
+- [ ] Version bumped **in the same PR** (CI fails if they differ):
+  - `app/version.py` → `VERSION = "x.y.z"`
+  - `installer/setup.iss` → `#define MyAppVersion "x.y.z"`
+- [ ] `docs/BRIEF.md` header updated (version + date); BRIEF.md and ARCHITECTURE.md describe what ships
+- [ ] CI is green on `main`: ruff, pytest, `node --test tests/js`, UI screenshots
+- [ ] UI screenshots (CI artifact or `python tests/ui/screenshots.py`) looked through in en and cs
+- [ ] Real-hardware pass from #124 done on the release candidate (tray, recording with real devices, Open note in Obsidian, …)
 
-- [x] `app/version.py` `VERSION` = `1.0.0`
-- [x] `installer/setup.iss` `MyAppVersion` = `1.0.0` (matches version.py)
-- [x] `<support-email>` filled in `docs/PRIVACY_POLICY.md`
-- [x] `LICENSE` (GPL v3) present at repo root
-- [x] `ruff check app tests` clean and `pytest` green (389 passed)
+## 2. Build
 
-## 2. Build & sign
+- [ ] `pyinstaller installer/build.spec`
+- [ ] Smoke test `dist\FuseMark\FuseMark.exe` with ffmpeg copied next to it: the window opens, a short recording works, no DLL errors in the log. Close your dev instance first (single-instance mutex, port 5000).
+- [ ] **Delete `ffmpeg.exe` and `ffprobe.exe` from `dist\FuseMark\` again.** `setup.iss` bundles `installer\ffmpeg\` separately; leftover copies get bundled twice (happened in v1.0.0, nearly again in v1.0.2).
+- [ ] `iscc installer\setup.iss` → `installer\Output\FuseMarkSetup.exe`
+- [ ] **Compare the installer size with the previous release** (`gh release view <previous-tag> --json assets`). An unexplained jump means something was bundled twice.
+- [ ] Code signing: not yet, releases ship unsigned until #105
 
-- [x] `pyinstaller installer/build.spec`
-- [x] Smoke-test `dist\FuseMark\FuseMark.exe` with ffmpeg copied alongside —
-      window opens **and recording works** (DLL failure point)
-- [ ] ~~Sign `dist\FuseMark\FuseMark.exe` with `signtool`~~ — shipping unsigned for v1.0.0
-- [x] Build installer: `iscc installer\setup.iss`
-- [ ] ~~Sign `installer\Output\FuseMarkSetup.exe` with `signtool`~~ — shipping unsigned for v1.0.0
+## 3. Publish
 
-## 3. Verify on a clean machine
+- [ ] `git tag vx.y.z && git push origin vx.y.z`
+- [ ] The release workflow passed (tag matches `version.py`, pytest, PyInstaller build)
+- [ ] GitHub release created with the installer attached
+- [ ] Release notes written from the milestone, grouped by theme, with issue numbers (see v1.1.0 for the format)
+- [ ] Install over the previous version: the app starts, existing jobs/config/glossary are kept
+- [ ] Update banner: an install of the previous version shows the new release (Settings → Check now)
+- [ ] Milestone closed
 
-- [ ] Run the full test checklist in `installer/README.md` on a Windows 10 **and**
-      Windows 11 VM with no Python installed
-- [ ] Confirm SmartScreen does not block the signed installer
-- [ ] (Optional but recommended) Submit the signed installer to the
-      [Microsoft malware portal](https://www.microsoft.com/en-us/wdsi/filesubmission)
-      to speed up reputation
+## 4. After
 
-## 4. Publish
-
-- [x] Push the source to a **public** GitHub repo (with `LICENSE`)
-- [x] Set up [GitHub Sponsors](https://github.com/sponsors/kjarkovska) and add `FUNDING.yml`
-- [x] `git tag v1.0.0 && git push --tags` (triggers the release build workflow)
-- [x] Upload installer as a release asset on the `v1.0.0` GitHub release
-- [ ] Verify the in-app update banner end-to-end against the published GitHub release
-- [ ] Set repo description and topics for discoverability
+- [ ] CLAUDE.md "Current Status" updated (release, date, test count, anything the maintainer still has to do)
+- [ ] Local `build\`, `dist\`, `installer\Output\` deleted
+- [ ] Merged release branches deleted (local and remote)
