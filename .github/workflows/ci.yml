@@ -52,7 +52,7 @@ jobs:
         run: pytest
 
       - name: Test (static/app.js)
-        run: node --test tests/js
+        run: node --test   # auto-discovers tests/js/*.test.js on Node 18 and 22+ (22 no longer accepts a directory)
 
   # Screenshots of the key screens in en/cs, attached to the run as an
   # artifact for review (#123). Fails only on hard breakage: JS/console

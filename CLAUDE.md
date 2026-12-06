@@ -117,4 +117,4 @@ The website (`site/`, published to GitHub Pages) is kept up to date the same way
 - Switch libraries that are already decided in the tech stack
 - Create files outside the project structure described in `docs/ARCHITECTURE.md` without a reason stated in the PR
 - Suggest Linux/macOS-specific solutions
-- Hand over work before ruff, pytest and `node --test tests/js` pass
+- Hand over work before ruff, pytest and `node --test` pass
