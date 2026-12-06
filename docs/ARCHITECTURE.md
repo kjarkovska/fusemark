@@ -214,11 +214,13 @@ The goal is that the core can be tested and reasoned about in isolation, and any
 
 ### 2.2 Known Problems
 
+Status key: ✅ fixed · 🔧 open, tracked in an issue · ⚖️ accepted trade-off (deliberately not fixed; revisit when its trigger happens).
+
 #### ✅ Problem 1 — `server.py` was a god object — fixed (R1-1, then #18)
 
 R1-1 moved the recording lifecycle into `app/recording_service.py`. #18 then split the routes into 8 Blueprints under `app/routes/`, verified as a pure move by diffing the `url_map`. `server.py` now holds only app scaffolding, the request guard and a few shared helpers. Route modules reach shared state as `server.X` at call time, so tests that monkeypatch `app.server` keep working.
 
-#### Problem 2 — No application core layer (open)
+#### ⚖️ Problem 2 — No application core layer (accepted)
 
 There is no layer that states the use cases independently of how they are triggered. Pipeline logic lives in `worker._process_next()`, entangled with queue polling, tray callbacks, config reads and error bookkeeping. Recording logic lives in `recording_service.py`. A hexagonal core would look like:
 
@@ -229,13 +231,19 @@ class ProcessJobUseCase:
     def execute(self, job_id: str) -> None: ...
 ```
 
-#### Problem 3 — `queue.py` conflates infrastructure and domain (open)
+**Why accepted:** for a single-user desktop app with one transcription backend, a ports-and-use-cases refactor costs more than it brings. The worker is already well covered by tests through mocks.
+**Revisit when:** a second transcription backend arrives (e.g. Parakeet, #108), a cloud or multi-user mode is planned, or the worker grows a third track.
 
-`queue.py` owns both the domain state list and recovery rules, and the SQLite adapter. The transition rules themselves are spread across `worker.py`, `recording_service.py` and `routes/jobs.py` (retry, generate-notes), each writing `status` directly. A `Job` entity with explicit transitions would put them in one place. Today the state machine can only be tested through those callers.
+#### 🔧 Problem 3 — `queue.py` conflates infrastructure and domain (#134)
 
-#### Problem 4 — Config is ambient (partly fixed in R1-3)
+`queue.py` owns both the domain state list and recovery rules, and the SQLite adapter. The transition rules themselves are spread across `worker.py`, `recording_service.py` and `routes/jobs.py` (retry, generate-notes), each writing `status` directly. A `Job` entity with explicit transitions would put them in one place. Today the state machine can only be tested through those callers, and a route's "check status, then write" is not atomic. #134 adds one guarded `queue.transition()` with an allowed-transitions table, checked by a test against the §1.3 diagram.
+
+#### ⚖️ Problem 4 — Config is ambient (partly fixed in R1-3, rest accepted)
 
 `Worker` takes an injectable `config_loader`. Route handlers, `transcription/__init__.py`, `glossary.py` and `updater.py` still call `cfg.load()` directly. Tests cope via the autouse fixture that redirects the data directory to a temp folder.
+
+**Why accepted:** injecting config into every route and helper adds plumbing with no visible gain while the fixture keeps tests isolated.
+**Revisit when:** tests need two different configs in one process, or config moves out of `config.json`.
 
 #### ✅ Problem 5 — Ports lacked interface definitions — fixed in R1-2
 
@@ -244,11 +252,13 @@ Both dispatchers export `Callable` type aliases describing the provider contract
 - `GenerateNotesCallable = Callable[[str, str, str, str, str, str, str, str, str], str]` (transcript, label, folder, scratch_notes, extra_context, language, date_str, custom_template, template_instructions)
 - `SuggestTermsCallable = Callable[[str], List[Dict]]`
 
-#### Problem 6 — `worker._generate()` crosses several layers (partly fixed in R1-3)
+#### ⚖️ Problem 6 — `worker._generate()` crosses several layers (partly fixed in R1-3, rest accepted)
 
 It still loads the template, saves the transcript, calls the LLM, saves the note, writes SQLite and requests glossary suggestions in one method. Separating them further needs the use-case extraction from Problem 2.
 
-#### Problem 7 — UI-facing strings in backend code (open, #130)
+**Why accepted / revisit when:** same as Problem 2.
+
+#### 🔧 Problem 7 — UI-facing strings in backend code (#130)
 
 The worker's tray tooltips and the default label `"Porada"` are hardcoded Czech. Some identifiers are Czech too, such as the Settings tab ids `obecne`/`zvuk`/`nastroje`. Tracked in #130.
 
