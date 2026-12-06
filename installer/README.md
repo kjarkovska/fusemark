@@ -43,6 +43,8 @@ gh release view <previous-tag> --json assets --jq '.assets[0].size' # bytes; div
 
 ## Cutting a release (version bump)
 
+For the full ordered release procedure (checks, build, publish, cleanup), follow [`docs/RELEASE_CHECKLIST.md`](../docs/RELEASE_CHECKLIST.md). This section only covers the version bump.
+
 The runtime version lives in **`app/version.py`** (`VERSION`). At release time keep
 two values in sync, then tag:
 
