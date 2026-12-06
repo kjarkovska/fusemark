@@ -148,7 +148,7 @@ The transcript is saved as its own file in `{vault}/FuseMark/Transcripts/`, not 
 ## User Flow
 
 1. **Open the window**: tray left-click (or tray → Open).
-2. **Fill in the recorder**: meeting label (the date is added automatically), vault folder, template, meeting language, and the **Generate AI notes** checkbox (default from Settings). With the box unticked, folder and template are hidden and a "stays on your computer" note is shown.
+2. **Fill in the recorder**: meeting label (the date is added automatically), vault folder, template, meeting language, and the **Generate AI notes** checkbox (default from Settings). With the box unticked, folder and template are greyed out and a 🔒 appears next to the checkbox ("Stays on this computer" on hover/focus).
 3. **Start recording**: the tray icon turns red, the timer runs, the level meter shows live mic/system levels and warns if the mic has been silent for 10 s. The scratch pad is available.
 4. **During the meeting**: optionally jot rough notes in the scratch pad.
 5. **Stop**: audio is mixed to mp3, the job is queued, and **the app is immediately ready for the next meeting**. Start/stop also work from the tray; a failure shows a toast instead of flipping the state.
@@ -194,7 +194,7 @@ The transcript is saved as its own file in `{vault}/FuseMark/Transcripts/`, not 
 - **General**: interface language (en/cs), autostart, update check (current version, last checked, Check now), re-run setup wizard
 - **Data**: vault path, recordings size, auto-delete after processing, max recordings size (GB), delete processed recordings
 - **Audio**: output (loopback) and input devices, side by side
-- **AI** (`#llm`): output mode (transcript + AI notes / transcript only), LLM provider, meeting language, notes language ("same as meeting" or a fixed language), default template; Whisper model table with per-model download badge and progress; API key for the active provider with Save and Test
+- **AI** (`#llm`): a 2×2 grid, output mode | meeting language on top, LLM provider | notes language ("same as meeting" or a fixed language) below, so transcript-only mode hides just the second row; default template; Whisper model table with per-model download badge and progress; API key for the active provider with Save and Test
 - **Tools**: open glossary, glossary-suggestions toggle, open prompts folder + prompt status, log level, open log
 
 Hints sit behind ⓘ tooltips next to field labels.

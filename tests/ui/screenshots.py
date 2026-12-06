@@ -205,6 +205,7 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     run.page.wait_for_function("document.querySelectorAll('#jobs-list .job').length >= 6")
     run.shot(p + "01-recorder")
     run.shot(p + "02-recorder-transcript-only", "document.getElementById('generate-notes').click()")
+    run.shot(p + "02b-recorder-stays-local-tooltip", "document.getElementById('stays-local').focus()")
     # The jobs list scrolls inside the page, so a full-page shot would cut
     # cards off: use a window tall enough for every card instead.
     run.page.set_viewport_size({"width": 1200, "height": 2000})

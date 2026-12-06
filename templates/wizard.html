@@ -23,17 +23,18 @@
     }
     .wizard-counter {
       font-size: 11px;
-      color: var(--text-muted, #888);
+      color: var(--muted);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       margin-bottom: 20px;
     }
     .wizard-step { display: none; }
+    .wizard-step .field + .field { margin-top: 16px; }  /* #127: same gap as the rest of the wizard */
     .wizard-step.active { display: block; }
     .wizard-step h1 { font-size: 22px; margin: 0 0 10px 0; }
     .wizard-step h2 { font-size: 18px; margin: 0 0 8px 0; }
-    .wizard-step > p { color: var(--text-muted, #888); margin: 0 0 24px 0; line-height: 1.55; font-size: 14px; }
+    .wizard-step > p { color: var(--muted); margin: 0 0 24px 0; line-height: 1.55; font-size: 14px; }
     .wizard-nav {
       display: flex;
       gap: 8px;
@@ -51,10 +52,10 @@
       cursor: pointer;
       margin-bottom: 8px;
     }
-    .wizard-provider-option:hover { border-color: var(--accent, #6c6fff); }
+    .wizard-provider-option:hover { border-color: var(--blue-text); }
     .wizard-provider-option input[type="radio"] { margin-top: 3px; flex-shrink: 0; }
     .wizard-provider-label { font-weight: 500; font-size: 14px; }
-    .wizard-provider-desc { font-size: 12px; color: var(--text-muted, #888); margin-top: 2px; }
+    .wizard-provider-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .wizard-model-option {
       padding: 12px;
       border: 1px solid var(--border, #333);
@@ -62,13 +63,13 @@
       cursor: pointer;
       margin-bottom: 8px;
     }
-    .wizard-model-option:hover { border-color: var(--accent, #6c6fff); }
-    .wizard-model-option.selected { border-color: var(--accent, #6c6fff); background: rgba(108,111,255,0.06); }
+    .wizard-model-option:hover { border-color: var(--blue-text); }
+    .wizard-model-option.selected { border-color: var(--blue-text); background: rgba(108,111,255,0.06); }
     .wizard-model-name { font-weight: 600; font-size: 14px; }
     .wizard-model-badge {
       display: inline-block;
       padding: 1px 7px;
-      background: var(--accent, #6c6fff);
+      background: var(--blue-text);
       color: #fff;
       border-radius: 4px;
       font-size: 11px;
@@ -76,7 +77,7 @@
       margin-left: 6px;
       vertical-align: middle;
     }
-    .wizard-model-meta { font-size: 12px; color: var(--text-muted, #888); margin-top: 4px; }
+    .wizard-model-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .wizard-progress-bar {
       height: 4px;
       background: var(--border, #333);
@@ -86,7 +87,7 @@
     }
     .wizard-progress-fill {
       height: 100%;
-      background: var(--accent, #6c6fff);
+      background: var(--blue-text);
       border-radius: 2px;
       transition: width 0.4s ease;
       width: 0%;
@@ -96,7 +97,7 @@
     .wizard-skip-link {
       display: none;
       font-size: 13px;
-      color: var(--text-muted, #888);
+      color: var(--muted);
       text-decoration: underline;
       cursor: pointer;
       margin-top: 10px;
@@ -239,7 +240,7 @@
       </div>
       <div class="field">
         <button class="btn-secondary" id="wizard-rec-btn" onclick="testRecording()">{{ t.wizard_btn_test_recording }}</button>
-        <div id="wizard-audio-status" style="margin-top: 8px; font-size: 13px; color: var(--text-muted, #888);"></div>
+        <div id="wizard-audio-status" style="margin-top: 8px; font-size: 13px; color: var(--muted);"></div>
         <audio id="wizard-playback" class="wizard-audio-player" controls style="display:none"></audio>
       </div>
     </div>
@@ -336,7 +337,7 @@
       return;
     }
 
-    statusEl.innerHTML = `<div style="color:var(--text-muted,#888);font-size:13px;margin-top:8px;">Testing…</div>`;
+    statusEl.innerHTML = `<div style="color:var(--muted);font-size:13px;margin-top:8px;">Testing…</div>`;
     document.getElementById('wizard-skip-llm').style.display = 'none';
 
     try {
