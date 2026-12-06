@@ -5,11 +5,49 @@ import pytest
 
 import app.config as cfg
 
+# The real detection; conftest pins cfg.system_language to "en" per test.
+_real_system_language = cfg.system_language
+
 
 def test_load_missing_file(tmp_path, monkeypatch):
     monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
     result = cfg.load()
-    assert result == dict(cfg.DEFAULTS)
+    # conftest pins the Windows language to English
+    assert result == {**cfg.DEFAULTS, "ui_language": "en", "language": "en", "language_name": "English"}
+
+
+def test_fresh_install_follows_czech_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    monkeypatch.setattr(cfg, "system_language", lambda: "cs")
+    result = cfg.load()
+    assert (result["ui_language"], result["language"], result["language_name"]) == ("cs", "cs", "Czech")
+
+
+def test_saved_language_is_never_overridden_by_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "CONFIG_PATH", str(tmp_path / "config.json"))
+    cfg.save({**cfg.DEFAULTS, "ui_language": "en", "language": "en"})
+    monkeypatch.setattr(cfg, "system_language", lambda: "cs")
+    assert (cfg.load()["ui_language"], cfg.load()["language"]) == ("en", "en")
+
+
+@pytest.mark.parametrize("langid, expected", [
+    (0x0405, "cs"),  # Czech (Czechia)
+    (0x0409, "en"),  # English (US)
+    (0x0809, "en"),  # English (UK)
+    (0x0407, "en"),  # German: no German UI, so English
+    (0x041B, "en"),  # Slovak: close, but not Czech
+])
+def test_system_language_maps_windows_langid(monkeypatch, langid, expected):
+    import ctypes
+    fake = type("K", (), {"GetUserDefaultUILanguage": staticmethod(lambda: langid)})
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"kernel32": fake}), raising=False)
+    assert _real_system_language() == expected
+
+
+def test_system_language_falls_back_to_english(monkeypatch):
+    import ctypes
+    monkeypatch.delattr(ctypes, "windll", raising=False)
+    assert _real_system_language() == "en"
 
 
 def test_load_merge(tmp_path, monkeypatch):

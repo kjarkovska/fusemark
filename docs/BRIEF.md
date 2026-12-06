@@ -199,7 +199,23 @@ The transcript is saved as its own file in `{vault}/FuseMark/Transcripts/`, not 
 
 Hints sit behind ⓘ tooltips next to field labels.
 
-**First-run wizard** (shown until setup is complete; can be re-run from Settings): welcome → AI provider (or "Transcript only", which skips the API key) → Whisper model download → audio devices + test recording → vault folder. The order is being reworked in #126.
+**First-run wizard** (shown until setup is complete; can be re-run from Settings). Shared steps come first, then the mode, then only what the mode needs (#126):
+
+| Transcript + AI notes (6 steps) | Transcript only (5 steps) |
+|---|---|
+| 1 Welcome | 1 Welcome |
+| 2 Audio devices + 5 s test recording | 2 Audio devices + 5 s test recording |
+| 3 How should FuseMark work? (mode) | 3 How should FuseMark work? (mode) |
+| 4 Whisper model + meeting language | 4 Whisper model + meeting language |
+| 5 AI provider, API key (Test connection), notes language | — |
+| 6 Output folder | 5 Output folder |
+
+- **Language:** a fresh install (no `config.json` yet) starts in the Windows display language: Czech Windows → Czech, anything else → English. The default meeting language follows the same guess. The welcome step has an **English | Čeština** switch that saves the choice and reloads the page. During setup the meeting language follows the switch too, and the model step shows it to confirm. The switch shows on the welcome step only, so the reload can't lose anything typed on later steps.
+- **Test recording** (audio step): 5 s with the devices currently selected on the page (they aren't saved until Done), mixed by ffmpeg like a real meeting and played back in the page. A hint asks the user to play some audio and speak, so both streams can be heard.
+- The step counter and Back/Next follow the chosen path; changing the mode on step 3 updates the counter.
+- The model download doesn't block: it starts on Next from the model step (or with Download) and runs in the background. Only Done on the last step waits for it, with the progress shown there.
+- There is no "Skip": AI notes can't be turned on without a key. On a re-run, a key already in Credential Manager counts, and the field can stay empty. `/wizard/complete` refuses notes on without a key (400), so the check doesn't rely on the page alone.
+- Transcript only leaves the stored provider and notes language untouched.
 
 ---
 

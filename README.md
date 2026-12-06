@@ -50,10 +50,11 @@ venv\Scripts\python -m app.main
 
 A native app window opens. On first run a setup wizard guides you through:
 
-1. **LLM provider** — choose Anthropic Claude, OpenAI, or Mistral; enter and test your API key
-2. **Whisper model** — download `large-v3-turbo` (recommended, 1.5 GB) or `large-v3` (3.1 GB, highest accuracy)
-3. **Audio devices** — test a 5-second recording to verify your mic and system audio capture work
-4. **Output folder** — full path to your Obsidian vault root (or any folder for Markdown output)
+1. **Audio devices** — test a 5-second recording to verify your mic and system audio capture work
+2. **Mode** — Transcript + AI notes, or Transcript only (no API key, nothing leaves your computer)
+3. **Whisper model + meeting language** — `large-v3-turbo` (recommended, 1.5 GB) or `large-v3` (3.1 GB, highest accuracy); downloads in the background while you continue
+4. **AI provider** (AI notes only) — Anthropic Claude, OpenAI, or Mistral; enter and test your API key, pick the notes language
+5. **Output folder** — full path to your Obsidian vault root (or any folder for Markdown output)
 
 API keys are stored in Windows Credential Manager — never in files or config.
 

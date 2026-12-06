@@ -121,7 +121,26 @@ def load():
         # Settings (#94). A Phase 1 migration used to force it back to
         # "large-v3-turbo" on every load, so the choice never took effect.
         return {**DEFAULTS, **data}
-    return dict(DEFAULTS)
+    return fresh_defaults()
+
+
+def system_language():
+    """"cs" if the Windows display language is Czech, else "en" — the only
+    interface languages FuseMark has. Never raises."""
+    try:
+        import ctypes
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        return "cs" if langid & 0x3FF == 0x05 else "en"  # LANG_CZECH primary id
+    except Exception:
+        return "en"
+
+
+def fresh_defaults():
+    """Defaults for a fresh install: the interface and the meeting language
+    follow Windows until the user picks something (the wizard has a switch)."""
+    lang = system_language()
+    return {**DEFAULTS, "ui_language": lang, "language": lang,
+            "language_name": language_name(lang)}
 
 
 def parse_device_index(value):

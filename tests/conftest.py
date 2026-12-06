@@ -17,6 +17,9 @@ def _isolate_user_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(glossary, "DATA_DIR", str(root))
     # The default Whisper model dir is computed from %LOCALAPPDATA% at import.
     monkeypatch.setitem(cfg.DEFAULTS, "whisper_model_dir", str(root / "models"))
+    # A fresh config follows the Windows display language; pin it so results
+    # don't depend on the machine. test_config covers the detection itself.
+    monkeypatch.setattr(cfg, "system_language", lambda: "en")
 
     # In-memory keyring: no test may read or write the real Windows
     # Credential Manager (the index page's has_api_key() used to read the

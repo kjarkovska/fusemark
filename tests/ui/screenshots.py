@@ -35,9 +35,11 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 BAD_TEXT = re.compile(r"\bundefined\b|\bNaN\b|\[object Object\]")
-# Settings tab id in the app (Czech, historical) -> English screenshot name.
+# Settings tab ids, in sidebar order (English since #130).
 SETTINGS_TABS = ["general", "data", "audio", "llm", "tools"]
-WIZARD_STEPS = 5
+# Wizard steps on the "Transcript + AI notes" path, in order (#126). The
+# transcript-only path drops "llm"; its mode and last step are shot as well.
+WIZARD_NOTES_PATH = ["welcome", "audio", "mode", "model", "llm", "folder"]
 
 
 # ----------------------------------------------------------------------
@@ -193,6 +195,47 @@ class Run:
         self.shots.append(path)
 
 
+
+def check_wizard_navigation(run: Run, lang):
+    """Next/Back walk each mode's path in the real page (#126). modelReady is
+    forced so Next on the model step never starts a real download."""
+    walk = """mode => {
+        document.querySelector(`input[name=wizard-mode][value=${mode}]`).checked = true;
+        modelReady = true;
+        showStep('welcome');
+        const seen = [currentStep], counters = [document.getElementById('wizard-counter').textContent];
+        while (currentStep !== 'folder' && seen.length < 10) {
+            goNext(); seen.push(currentStep);
+            counters.push(document.getElementById('wizard-counter').textContent);
+        }
+        goBack(); seen.push(currentStep);
+        return {seen, last: counters[counters.length - 1]};
+    }"""
+    expected = {
+        "notes": (WIZARD_NOTES_PATH + ["llm"], 6),
+        "transcript": ([s for s in WIZARD_NOTES_PATH if s != "llm"] + ["model"], 5),
+    }
+    for mode, (steps, total) in expected.items():
+        got = run.page.evaluate(walk, mode)
+        if got["seen"] != steps or not got["last"].rstrip().endswith(str(total)):
+            run.problems.append(f"{lang}: wizard {mode} path went {got}, expected {steps}, {total} steps")
+
+
+def check_wizard_language_switch(run: Run, lang):
+    """The welcome step's language switch saves, reloads and shows the
+    other language; it's hidden on later steps."""
+    other = "cs" if lang == "en" else "en"
+    expected_prefix = {"en": "Step", "cs": "Krok"}[other]
+    run.goto("/wizard")  # fresh page: the switch shows on the welcome step only
+    with run.page.expect_navigation():
+        run.page.click(f"#wizard-lang button[lang={other}]")
+    counter = run.page.inner_text("#wizard-counter")
+    if not counter.lower().startswith(expected_prefix.lower()):
+        run.problems.append(f"{lang}: language switch to {other} shows counter {counter!r}")
+    hidden = run.page.evaluate("showStep('audio'); getComputedStyle(document.getElementById('wizard-lang')).display")
+    if hidden != "none":
+        run.problems.append(f"{lang}: language switch still visible after the welcome step")
+
 def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     def configure(**overrides):
         cfg.save({**base_config, "ui_language": lang, **overrides})
@@ -249,8 +292,19 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     # -- Wizard -----------------------------------------------------------
     configure(setup_complete=False)
     run.goto("/wizard")
-    for n in range(1, WIZARD_STEPS + 1):
-        run.shot(p + f"2{n}-wizard-step-{n}", f"showStep({n})")
+    check_wizard_navigation(run, lang)
+    check_wizard_language_switch(run, lang)
+    configure(setup_complete=False)  # the switch saved the other language
+    run.goto("/wizard")
+    # showStep() only from here: Next on the model step can start a real download.
+    for n, step in enumerate(WIZARD_NOTES_PATH, start=1):
+        run.shot(p + f"2{n}-wizard-{n}-{step}", f"showStep('{step}')")
+    transcript_only = "document.querySelector('input[name=wizard-mode][value=transcript]').checked = true;"
+    run.shot(p + "27-wizard-mode-transcript-only", transcript_only + "showStep('mode')")
+    run.shot(p + "28-wizard-folder-transcript-only", "showStep('folder')")
+    # The last step while the model is still downloading: Done waits for it.
+    run.shot(p + "29-wizard-folder-model-downloading",
+             "modelReady = false; updateProgress(412, 1543); showStep('folder')")
     configure()
 
 

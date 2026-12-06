@@ -1262,6 +1262,38 @@ def test_wizard_test_recording_returns_filename(flask_client, tmp_path, monkeypa
     assert data["filename"].startswith("wizard_test_")
 
 
+def test_wizard_test_recording_uses_devices_selected_on_page(flask_client, tmp_path, monkeypatch):
+    """The dropdowns aren't saved until Done; the test must record with them."""
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, output_device=7, input_device=1)
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    mock_rec = MagicMock()
+    mock_rec.save.side_effect = lambda path: open(path, "wb").close()
+    with patch("app.server.Recorder", return_value=mock_rec) as rec_cls,          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: None)):
+        r = flask_client.post("/wizard/test-recording", data=json.dumps(
+            {"output_device": "9", "input_device": None}), content_type="application/json")
+    assert r.status_code == 200
+    rec_cls.assert_called_once_with(output_device=9, input_device=None)
+
+
+def test_wizard_test_recording_without_body_uses_saved_devices(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, output_device=7, input_device=1)
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    mock_rec = MagicMock()
+    mock_rec.save.side_effect = lambda path: open(path, "wb").close()
+    with patch("app.server.Recorder", return_value=mock_rec) as rec_cls,          patch("app.server._time", MagicMock(time=lambda: 1, sleep=lambda n: None)):
+        flask_client.post("/wizard/test-recording")
+    rec_cls.assert_called_once_with(output_device=7, input_device=1)
+
+
+def test_wizard_test_recording_rejects_bad_device(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    with patch("app.server.Recorder") as rec_cls:
+        r = flask_client.post("/wizard/test-recording", data=json.dumps({"input_device": "-3"}),
+                              content_type="application/json")
+    assert r.status_code == 400
+    rec_cls.assert_not_called()
+
+
 def test_wizard_test_recording_rejected_while_real_recording_active(flask_client, tmp_path, monkeypatch):
     import app.config as cfg
     import app.server as srv
@@ -1335,6 +1367,140 @@ def test_wizard_complete_sets_setup_complete(flask_client, tmp_path, monkeypatch
     assert saved["vault_path"] == str(tmp_path / "notes")
     assert saved["llm_provider"] == "anthropic"
 
+
+
+# -- Wizard step order (#126) ----------------------------------------------
+
+def _wizard_html(flask_client, tmp_path, monkeypatch, **overrides):
+    import app.server as srv
+    monkeypatch.setattr(srv, "_get_devices", lambda: [])
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, **overrides)
+    return flask_client.get("/wizard").get_data(as_text=True)
+
+
+def test_wizard_step_order_per_mode(flask_client, tmp_path, monkeypatch):
+    import re
+    html = _wizard_html(flask_client, tmp_path, monkeypatch)
+    assert "notes:      ['welcome', 'audio', 'mode', 'model', 'llm', 'folder']" in html
+    assert "transcript: ['welcome', 'audio', 'mode', 'model', 'folder']" in html
+    # every step in the paths exists, once, in the same order in the markup
+    assert re.findall(r'id="step-(\w+)"', html) == ["welcome", "audio", "mode", "model", "llm", "folder"]
+
+
+def _step(html, name):
+    start = html.index(f'id="step-{name}"')
+    return html[start:html.index('class="wizard-step"', start + 1)] if name != "folder" else html[start:]
+
+
+def test_wizard_mode_step_has_no_provider_ui(flask_client, tmp_path, monkeypatch):
+    html = _wizard_html(flask_client, tmp_path, monkeypatch)
+    mode = _step(html, "mode")
+    assert 'name="wizard-mode"' in mode
+    assert 'name="wizard-provider"' not in mode and "wizard-llm-key" not in mode
+    llm = _step(html, "llm")
+    assert 'name="wizard-provider"' in llm and 'id="wizard-llm-key"' in llm
+    assert 'id="wizard-notes-language"' in llm  # notes language moved to the provider step
+    assert "skipLlm" not in html  # "Skip for now" is gone
+
+
+def test_wizard_preselects_transcript_only_on_rerun(flask_client, tmp_path, monkeypatch):
+    html = _wizard_html(flask_client, tmp_path, monkeypatch, generate_notes_default=False)
+    assert 'value="transcript" checked' in html
+    assert 'value="notes" checked' not in html
+
+
+def test_wizard_tells_page_which_providers_have_a_stored_key(flask_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: provider == "openai")
+    html = _wizard_html(flask_client, tmp_path, monkeypatch)
+    assert 'const STORED_KEYS = {"anthropic": false, "mistral": false, "openai": true};' in html
+
+
+
+def test_wizard_language_switch_marks_current_language(flask_client, tmp_path, monkeypatch):
+    html = _wizard_html(flask_client, tmp_path, monkeypatch, ui_language="cs")
+    assert 'id="wizard-lang"' in html
+    assert 'lang="cs" aria-pressed="true"' in html
+    assert 'lang="en" aria-pressed="false"' in html
+
+
+def test_wizard_ui_language_switch_during_setup(flask_client, tmp_path, monkeypatch):
+    from app import server
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, ui_language="en", language="en")
+    tray = MagicMock()
+    monkeypatch.setattr(server._recording_service, "_tray", tray)
+    r = flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "cs"}),
+                          content_type="application/json")
+    assert r.get_json()["ok"] is True
+    saved = cfg.load()
+    # the meeting language follows during setup; the model step shows it to confirm
+    assert (saved["ui_language"], saved["language"], saved["language_name"]) == ("cs", "cs", "Czech")
+    tray.refresh_menu.assert_called_once()
+
+
+def test_wizard_ui_language_switch_on_rerun_keeps_meeting_language(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=True, ui_language="cs", language="cs")
+    flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "en"}),
+                      content_type="application/json")
+    saved = cfg.load()
+    assert (saved["ui_language"], saved["language"]) == ("en", "cs")
+
+
+def test_wizard_ui_language_rejects_unknown(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, ui_language="en")
+    r = flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "de"}),
+                          content_type="application/json")
+    assert r.status_code == 400
+    assert cfg.load()["ui_language"] == "en"
+
+def test_wizard_complete_refuses_notes_without_key(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: False)
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": True, "llm_provider": "anthropic", "llm_key": "",
+        "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 400
+    assert "API key" in r.get_json()["error"]
+    assert cfg.load()["setup_complete"] is False
+
+
+def test_wizard_complete_notes_with_stored_key(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: provider == "mistral")
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": True, "llm_provider": "mistral",
+        "notes_language": "en", "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 200
+    saved = cfg.load()
+    assert (saved["llm_provider"], saved["notes_language"], saved["generate_notes_default"]) == ("mistral", "en", True)
+
+
+def test_wizard_complete_ignores_bad_notes_language(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, notes_language="same")
+    monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: True)
+    flask_client.post("/wizard/complete", data=json.dumps({
+        "notes_language": "auto", "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert cfg.load()["notes_language"] == "same"
+
+
+def test_wizard_complete_transcript_only_keeps_provider(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, llm_provider="openai")
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "generate_notes_default": False, "llm_provider": "mistral",
+        "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 200
+    assert cfg.load()["llm_provider"] == "openai"
+
+
+def test_wizard_complete_rejects_unknown_provider(flask_client, tmp_path, monkeypatch):
+    _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
+    r = flask_client.post("/wizard/complete", data=json.dumps({
+        "llm_provider": "acme", "llm_key": "k", "vault_path": str(tmp_path / "notes"),
+    }), content_type="application/json")
+    assert r.status_code == 400
 
 def test_wizard_reset_sets_setup_complete_false(flask_client, tmp_path, monkeypatch):
     import app.config as cfg
@@ -1531,7 +1697,8 @@ def test_wizard_routes_hold_config_lock(flask_client, tmp_path, monkeypatch):
         yield
 
     monkeypatch.setattr(cfg, "lock", _spy_lock)
-    flask_client.post("/wizard/complete", data=json.dumps({}), content_type="application/json")
+    flask_client.post("/wizard/complete", data=json.dumps({"generate_notes_default": False}),
+                      content_type="application/json")
     flask_client.post("/wizard/reset")
     assert len(entered) == 2
 
@@ -1863,6 +2030,7 @@ _EXPECTED_ROUTES = {
     ("/wizard/reset", ("POST",)),
     ("/wizard/test-llm", ("POST",)),
     ("/wizard/test-recording", ("POST",)),
+    ("/wizard/ui-language", ("POST",)),
 }
 
 

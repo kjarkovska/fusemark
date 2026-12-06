@@ -31,7 +31,7 @@ app/
 │   ├── prompts_glossary.py open glossary, open prompts folder, prompt override status
 │   ├── updates.py         update check / cached status, open https URL in browser
 │   └── wizard.py          first-run wizard: LLM test, test recording + playback, browse folder,
-│                          complete, reset
+│                          UI-language switch, complete (refuses AI notes without a key), reset
 ├── recording_service.py Recording lifecycle (start/stop, elapsed time, tray notify),
 │                        ffmpeg-missing guard, re-mix of kept partials, startup salvage
 ├── recorder.py          WASAPI dual-stream capture streamed to partial WAVs, RMS level meter
@@ -44,7 +44,8 @@ app/
 ├── exceptions.py        ModelNotReadyError, LLMAuthError, LLMRateLimitError, LLMTransientError,
 │                        LLMRequestError, LLMTruncatedError, TranscriptionAPIError
 ├── config.py            config.json load/save (atomic, corrupt-file recovery, RLock),
-│                        DEFAULTS, supported languages, Whisper model sizes, language helpers
+│                        DEFAULTS, supported languages, Whisper model sizes, language helpers,
+│                        fresh-install defaults from the Windows display language
 ├── notes.py             Vault writer (notes, transcripts, collision-safe names), template list/load,
 │                        <!-- fusemark:prompt --> split, is_inside_vault, open in notes app
 ├── glossary.py          Glossary.md table parse/append (atomic, dedup), Whisper prompt,
