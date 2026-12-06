@@ -171,6 +171,7 @@ The transcript is saved as its own file in `{vault}/FuseMark/Transcripts/`, not 
 **Tray icon:**
 - Grey = idle, red = recording, blue = transcribing
 - Left-click opens the window; right-click: Start/Stop Recording, Open, Quit
+- Menu, tooltips ("Recording", "Transcribing: …") and notifications follow the interface language
 - Closing the window hides it to the tray; only tray → Quit exits
 
 **Main window:**
@@ -220,7 +221,7 @@ Vault/
     └── Glossary.md
 ```
 
-A same-day, same-label collision from another job gets a ` (2)` suffix; a retry of the same job overwrites its own earlier output.
+A meeting without a name is saved as `Meeting` / `Porada`, following the interface language. A same-day, same-label collision from another job gets a ` (2)` suffix; a retry of the same job overwrites its own earlier output.
 
 ---
 

@@ -52,7 +52,8 @@ MAX_TRANSCRIPT_CHARS = 2_000_000
 
 @app.errorhandler(413)
 def _request_too_large(_err):
-    return jsonify({"error": "Soubor je příliš velký (max 500 MB)."}), 413
+    from app.i18n import current_strings
+    return jsonify({"error": current_strings()["err_file_too_large"]}), 413
 
 
 # Loopback-only hostnames the app is ever legitimately reached on.

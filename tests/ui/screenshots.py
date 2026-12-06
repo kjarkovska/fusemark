@@ -36,7 +36,7 @@ sys.path.insert(0, str(REPO))
 
 BAD_TEXT = re.compile(r"\bundefined\b|\bNaN\b|\[object Object\]")
 # Settings tab id in the app (Czech, historical) -> English screenshot name.
-SETTINGS_TABS = {"obecne": "general", "data": "data", "zvuk": "audio", "llm": "llm", "nastroje": "tools"}
+SETTINGS_TABS = ["general", "data", "audio", "llm", "tools"]
 WIZARD_STEPS = 5
 
 
@@ -236,9 +236,9 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
         q.delete_job(rec_job)
 
     # -- Settings ---------------------------------------------------------
-    for i, (tab, name) in enumerate(SETTINGS_TABS.items(), start=1):
+    for i, tab in enumerate(SETTINGS_TABS, start=1):
         run.goto(f"/settings?tab={tab}#{tab}")
-        run.shot(p + f"1{i}-settings-{name}")
+        run.shot(p + f"1{i}-settings-{tab}")
     run.goto("/settings?tab=llm#llm")
     run.shot(p + "16-settings-llm-tooltip", "document.querySelector('.info-tip').focus()")
     configure(generate_notes_default=False)

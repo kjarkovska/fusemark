@@ -205,6 +205,7 @@ def test_oversized_upload_returns_clean_json_413(flask_client):
         )
         assert r.status_code == 413
         assert "error" in r.get_json()  # JSON body, not Werkzeug's HTML page
+        assert r.get_json()["error"] == "The file is too large (max 500 MB)."  # UI language: en
     finally:
         srv.app.config["MAX_CONTENT_LENGTH"] = orig
 
@@ -269,7 +270,16 @@ def test_import_audio_bad_extension(flask_client):
     data = {"audio": (io.BytesIO(b"data"), "recording.exe")}
     r = flask_client.post("/import-audio", data=data, content_type="multipart/form-data")
     assert r.status_code == 400
-    assert "nepodporovaný formát" in r.get_json()["error"]
+    assert "Unsupported file format" in r.get_json()["error"]
+
+
+def test_import_audio_bad_extension_in_czech(flask_client):
+    import app.config as cfg
+    cfg.save({**cfg.DEFAULTS, "ui_language": "cs"})
+    data = {"audio": (io.BytesIO(b"data"), "recording.exe")}
+    r = flask_client.post("/import-audio", data=data, content_type="multipart/form-data")
+    assert r.status_code == 400
+    assert "Nepodporovaný formát" in r.get_json()["error"]
 
 
 def test_import_audio_success(flask_client, tmp_path, monkeypatch):
@@ -2290,3 +2300,29 @@ def test_index_preselects_settings_meeting_language(flask_client, tmp_path, monk
     html = flask_client.get("/").get_data(as_text=True)
     assert 'id="meeting-language"' in html
     assert '<option value="en" selected>Angličtina</option>' in html
+
+
+def test_settings_save_new_ui_language_refreshes_tray_menu(flask_client, monkeypatch):
+    import app.server as srv
+    tray = MagicMock()
+    monkeypatch.setattr(srv._recording_service, "_tray", tray)
+    flask_client.post("/settings/save", data=json.dumps({"ui_language": "cs"}),
+                      content_type="application/json")
+    tray.refresh_menu.assert_called_once()
+
+    tray.reset_mock()
+    flask_client.post("/settings/save", data=json.dumps({"ui_language": "cs"}),
+                      content_type="application/json")
+    tray.refresh_menu.assert_not_called()  # unchanged language: no rebuild
+
+
+def test_import_tooltip_follows_ui_language(flask_client, monkeypatch):
+    import app.config as cfg
+    import app.server as srv
+    tray = MagicMock()
+    monkeypatch.setattr(srv._recording_service, "_tray", tray)
+    cfg.save({**cfg.DEFAULTS, "ui_language": "cs"})
+    r = flask_client.post("/import-transcript", data=json.dumps({"transcript": "Ahoj"}),
+                          content_type="application/json")
+    assert r.status_code == 200
+    tray.set_tooltip.assert_called_with("FuseMark — Zpracovávám import")

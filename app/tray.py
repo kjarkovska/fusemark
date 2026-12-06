@@ -63,16 +63,16 @@ class TrayIcon:
     def _menu(self):
         # "Open" is the default item: on Windows a left-click on the tray
         # icon activates it (#84); the menu stays on right-click.
-        if self._recording:
-            return pystray.Menu(
-                pystray.MenuItem("Stop Recording", self._stop),
-                pystray.MenuItem("Open", self._open, default=True),
-                pystray.MenuItem("Quit", self._quit),
-            )
+        # Labels follow the interface language (#130); refresh_menu() rebuilds
+        # the menu when that setting changes.
+        from app.i18n import current_strings
+        t = current_strings()
+        first = (pystray.MenuItem(t["tray_menu_stop"], self._stop) if self._recording
+                 else pystray.MenuItem(t["tray_menu_start"], self._start))
         return pystray.Menu(
-            pystray.MenuItem("Start Recording", self._start),
-            pystray.MenuItem("Open", self._open, default=True),
-            pystray.MenuItem("Quit", self._quit),
+            first,
+            pystray.MenuItem(t["tray_menu_open"], self._open, default=True),
+            pystray.MenuItem(t["tray_menu_quit"], self._quit),
         )
 
     # ------------------------------------------------------------------
@@ -112,6 +112,11 @@ class TrayIcon:
         self._transcribing = transcribing
         if self._icon:
             self._icon.icon = _ICON_MAP[icon_for_state(self._recording, self._transcribing)]
+            self._icon.menu = self._menu()
+
+    def refresh_menu(self):
+        """Rebuild the menu, e.g. after the interface language changed."""
+        if self._icon:
             self._icon.menu = self._menu()
 
     def set_tooltip(self, text):

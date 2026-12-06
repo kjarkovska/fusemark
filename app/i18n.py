@@ -269,6 +269,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "wizard_mode_notes_desc":  "Needs an API key from Anthropic, OpenAI or Mistral.",
         "wizard_mode_transcript":  "Transcript only",
         "wizard_mode_transcript_desc": "Everything stays on this computer — no account needed. You can turn on AI notes later in Settings.",
+        # Backend: tray, tooltips, API errors, default file name (#130)
+        "default_meeting_name":      "Meeting",
+        "tray_menu_start":           "Start Recording",
+        "tray_menu_stop":            "Stop Recording",
+        "tray_menu_open":            "Open",
+        "tray_menu_quit":            "Quit",
+        "tray_tooltip_recording":    "FuseMark — Recording",
+        "tray_tooltip_transcribing": "FuseMark — Transcribing: {label}",
+        "tray_tooltip_generating":   "FuseMark — Generating notes: {label}",
+        "tray_tooltip_import":       "FuseMark — Processing import",
+        "tray_notify_start_failed":  "Recording did not start: {error}",
+        "tray_notify_save_failed":   "Recording could not be saved: {error}",
+        "tray_error_unknown":        "unknown error",
+        "err_unsupported_format":    "Unsupported file format (allowed: {formats})",
+        "err_file_too_large":        "The file is too large (max 500 MB).",
     },
     "cs": {
         # Nav
@@ -540,9 +555,31 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "wizard_mode_notes_desc":  "Potřebuje API klíč od Anthropic, OpenAI nebo Mistral.",
         "wizard_mode_transcript":  "Jen přepis",
         "wizard_mode_transcript_desc": "Vše zůstane v tomto počítači — není potřeba žádný účet. AI poznámky můžete zapnout později v Nastavení.",
+        # Backend: tray, tooltips, API errors, default file name (#130)
+        "default_meeting_name":      "Porada",
+        "tray_menu_start":           "Spustit nahrávání",
+        "tray_menu_stop":            "Zastavit nahrávání",
+        "tray_menu_open":            "Otevřít",
+        "tray_menu_quit":            "Ukončit",
+        "tray_tooltip_recording":    "FuseMark — Nahrávám",
+        "tray_tooltip_transcribing": "FuseMark — Přepisuji: {label}",
+        "tray_tooltip_generating":   "FuseMark — Generuji poznámky: {label}",
+        "tray_tooltip_import":       "FuseMark — Zpracovávám import",
+        "tray_notify_start_failed":  "Nahrávání se nespustilo: {error}",
+        "tray_notify_save_failed":   "Nahrávku se nepodařilo uložit: {error}",
+        "tray_error_unknown":        "neznámá chyba",
+        "err_unsupported_format":    "Nepodporovaný formát souboru (povoleno: {formats})",
+        "err_file_too_large":        "Soubor je příliš velký (max 500 MB).",
     },
 }
 
 
 def get_strings(lang: str) -> dict[str, str]:
     return TRANSLATIONS.get(lang, TRANSLATIONS["en"])
+
+
+def current_strings() -> dict[str, str]:
+    """Strings in the interface language from config — for backend code
+    (tray, worker, API errors) that has no page to take the language from."""
+    from app import config as cfg
+    return get_strings(cfg.load().get("ui_language", "en"))

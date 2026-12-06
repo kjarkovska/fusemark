@@ -134,6 +134,13 @@ def _win32_set_icons(small_path=None, big_path=None):
             user32.SendMessageW(_hwnd, WM_SETICON, ICON_BIG, h)
 
 
+def _tray_error(key, result):
+    """Localized tray notification for a failed start/stop (#92, #130)."""
+    from app.i18n import current_strings
+    t = current_strings()
+    return t[key].format(error=result[0].get("error") or t["tray_error_unknown"])
+
+
 def main():
     # Single-instance guard — create a named mutex; exit if another instance owns it
     _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\FuseMark")
@@ -231,12 +238,12 @@ def main():
         # a recording already running from the app window.
         result = server.start_recording()
         if isinstance(result, tuple):
-            tray.notify(f"Recording did not start: {result[0].get('error', 'unknown error')}")
+            tray.notify(_tray_error("tray_notify_start_failed", result))
 
     def _on_stop():
         result = server.stop_recording()
         if isinstance(result, tuple):
-            tray.notify(f"Recording could not be saved: {result[0].get('error', 'unknown error')}")
+            tray.notify(_tray_error("tray_notify_save_failed", result))
 
     def _quit():
         try:

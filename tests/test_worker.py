@@ -1097,3 +1097,38 @@ def test_scratch_notes_heading_follows_ui_language(mocks):
     mocks["q"].list_jobs.return_value = [job]
     Worker(config_loader=lambda: {"vault_path": "/vault", "ui_language": "cs"})._process_next(audio_track=False)
     assert mocks["save_transcript"].call_args.kwargs["notes_heading"] == "Moje poznámky"
+
+
+# ------------------------------------------------------------------
+# Interface language for tooltips and unnamed meetings (#130)
+# ------------------------------------------------------------------
+
+def test_tooltips_follow_ui_language(mocks):
+    mocks["cfg"].load.return_value = {"vault_path": "/vault", "ui_language": "cs"}
+    tooltip = MagicMock()
+    w = Worker()
+    w.on_tooltip = tooltip
+    w._process_next()
+    texts = [c.args[0] for c in tooltip.call_args_list]
+    assert "FuseMark — Přepisuji: Test Meeting" in texts
+    assert "FuseMark — Generuji poznámky: Test Meeting" in texts
+
+
+def test_tooltips_default_to_english(mocks):
+    tooltip = MagicMock()
+    w = Worker()
+    w.on_tooltip = tooltip
+    w._process_next()
+    texts = [c.args[0] for c in tooltip.call_args_list]
+    assert "FuseMark — Transcribing: Test Meeting" in texts
+
+
+@pytest.mark.parametrize("ui_language, name", [("en", "Meeting"), ("cs", "Porada")])
+def test_unnamed_meeting_files_use_localized_default_name(mocks, ui_language, name):
+    mocks["cfg"].load.return_value = {"vault_path": "/vault", "ui_language": ui_language}
+    unnamed = _make_job({"label": "", "transcript": "Hello world"})
+    mocks["q"].list_jobs.return_value = [_make_job({"label": ""})]
+    mocks["q"].get_job.return_value = unnamed
+    Worker()._process_next()
+    assert mocks["save_note"].call_args.args[1] == name
+    assert mocks["save_transcript"].call_args.args[1] == name

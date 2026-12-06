@@ -527,3 +527,11 @@ def test_start_stores_meeting_language(service, tmp_path, monkeypatch):
     with patch("app.recorder.Recorder", return_value=MagicMock()):
         result = service.start(label="x", meeting_language="en")
     assert q.get_job(result["job_id"])["meeting_language"] == "en"
+
+
+def test_start_tooltip_comes_from_i18n(service_with_tray, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.DATA_DIR", str(tmp_path))
+    svc, tray = service_with_tray
+    with patch("app.recorder.Recorder", return_value=MagicMock()):
+        svc.start()
+    tray.set_tooltip.assert_called_once_with("FuseMark — Recording")

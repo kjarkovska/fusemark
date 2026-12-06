@@ -95,7 +95,7 @@ def save_note(note_md, label, folder, vault_path, date_str="", existing_path=Non
     if existing_path:
         out_path = existing_path
     else:
-        filename = f"{today} {label or 'Porada'}.md"
+        filename = f"{today} {label or 'Meeting'}.md"
         filename = "".join(c for c in filename if c not in r'\/:*?"<>|')
         out_path = os.path.join(target_dir, _unique_path(target_dir, filename))
 
@@ -125,7 +125,7 @@ def save_transcript(transcript_text, label, vault_path, date_str="", existing_pa
         return None
 
     today = date_str or date.today().isoformat()
-    label_clean = label or "Porada"
+    label_clean = label or "Meeting"
 
     target_dir = os.path.join(vault_path, "FuseMark", "Transcripts")
     os.makedirs(target_dir, exist_ok=True)

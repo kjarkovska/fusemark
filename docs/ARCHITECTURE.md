@@ -55,7 +55,7 @@ app/
 ├── updater.py           GitHub releases check (24 h throttle, cached in config)
 ├── tray.py              pystray icon (idle/recording/transcribing), menu, thread-safe updates
 ├── autostart.py         HKCU Run key (frozen-aware)
-├── i18n.py              TRANSLATIONS (en/cs) + get_strings()
+├── i18n.py              TRANSLATIONS (en/cs), get_strings(), current_strings() for backend code
 ├── utils.py             ffmpeg path/probe, send_to_recycle_bin (SHFileOperationW)
 ├── version.py           VERSION (must match installer/setup.iss — test-enforced)
 ├── transcription/
@@ -258,9 +258,9 @@ It still loads the template, saves the transcript, calls the LLM, saves the note
 
 **Why accepted / revisit when:** same as Problem 2.
 
-#### 🔧 Problem 7 — UI-facing strings in backend code (#130)
+#### ✅ Problem 7 — UI-facing strings in backend code — fixed in #130
 
-The worker's tray tooltips and the default label `"Porada"` are hardcoded Czech. Some identifiers are Czech too, such as the Settings tab ids `obecne`/`zvuk`/`nastroje`. Tracked in #130.
+Tray tooltips, the tray menu and notifications, two API errors and the default name of an unnamed meeting were hardcoded (Czech or English) outside `i18n.py`. They now come from `i18n.current_strings()`, which reads `ui_language` from config for backend code without a page. The Settings tab ids are English (`general`/`audio`/`tools`; the old Czech hashes still work). `tests/test_i18n.py` fails on Czech text in `app/`, `static/` or `templates/` outside `i18n.py`.
 
 ### 2.3 What a Hexagonal Refactor Would Look Like
 
