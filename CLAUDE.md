@@ -66,25 +66,18 @@ Update this section at the end of every session.
 
 All project documentation lives in the [`docs/`](docs/) folder:
 
-- [`docs/BRIEF.md`](docs/BRIEF.md) — Product brief: goals, architecture, user flow, UI design, data model, cost estimate, and out-of-scope items.
-- [`docs/PRODUCTION_PLAN.md`](docs/PRODUCTION_PLAN.md) — Production roadmap: phased build order (P1–P12), file structure, per-phase tasks and test commands.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — As-built architecture analysis (module map, runtime diagram, state machine, hexagonal review).
+- [`docs/BRIEF.md`](docs/BRIEF.md) — Product brief: what the app does on `main` — principles, pipeline, user flow, UI, wizard, data model, cost estimate, out-of-scope items.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — As-built architecture: module map, threads and startup order, job state machine, external boundaries, packaging, hexagonal review.
+- [`docs/REVIEWS.md`](docs/REVIEWS.md) — Rolling log of full-app reviews (newest first).
+- [`docs/PRODUCTION_PLAN.md`](docs/PRODUCTION_PLAN.md) — Historical build plan (P1–P12, finished). Not a source of current behaviour.
 
-**Always read both docs files at the start of a session before making any changes.**
+**Read BRIEF.md and ARCHITECTURE.md at the start of a session before making any changes.**
 
 ## How to Work on This Project
 
-The plan is phase-based. Start each session by stating which phase you are on:
+Work is tracked as GitHub issues grouped into milestones (e.g. `v1.2`). One branch and one squash-merged PR per issue (or per tightly related group), from an up-to-date `main`.
 
-> "Read docs/BRIEF.md and docs/PRODUCTION_PLAN.md. We are working on Phase X — [phase goal]."
-
-Work phase by phase. Each phase must reach a testable state before moving to the next. **Phase 1 (audio capture) is the highest risk** — test on real hardware before continuing.
-
-After each phase:
-```bash
-git add .
-git commit -m "Phase X - [description] complete"
-```
+Every PR that changes behaviour, the UI, the wizard, settings, job states or the data model updates `docs/BRIEF.md` and/or `docs/ARCHITECTURE.md` in the same PR; the PR description says which sections changed, or why none needed to. UI changes are rendered with `python tests/ui/screenshots.py` and checked in en and cs before handover.
 
 ## Tech Stack
 
@@ -104,14 +97,14 @@ git commit -m "Phase X - [description] complete"
 
 - **Windows 11 only** — WASAPI loopback is Windows-specific; do not suggest cross-platform alternatives
 - **Python 3.11+** — fall back to a venv with 3.11 or 3.12 if faster-whisper has issues with 3.13
-- **ffmpeg must be in PATH** — required for pydub audio processing
+- **ffmpeg must be in PATH** (running from source) — used to mix the recorded streams to mp3; the installer bundles it
 - **API key in Windows Credential Manager only** — never store in `.env`, `config.json`, or any file
 - **Paths are Windows paths** — always use `os.path.join()`, never hardcode forward slashes
 
 ## Do Not
 
-- Refactor or modify code from completed phases unless explicitly asked
+- Refactor code unrelated to the current issue unless explicitly asked (file an issue instead)
 - Switch libraries that are already decided in the tech stack
-- Create files outside the project structure defined in `docs/PLAN.md`
+- Create files outside the project structure described in `docs/ARCHITECTURE.md` without a reason stated in the PR
 - Suggest Linux/macOS-specific solutions
-- Move on to the next phase before the current one has a passing CLI test
+- Hand over work before ruff, pytest and `node --test tests/js` pass

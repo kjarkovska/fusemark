@@ -1,4 +1,8 @@
 # FuseMark — Production Roadmap Plan
+
+> **Historical document.** This was the phased build plan (P1–P12) that took FuseMark to v1.0.0. All phases are finished and it is no longer kept up to date.
+> For how the app works today, read `docs/BRIEF.md` and `docs/ARCHITECTURE.md`. Current and planned work is tracked as GitHub issues and milestones.
+
 **Target:** Shippable v1.0 for general public, fully open-source (GPL v3), Windows 10/11
 
 > This document is written for Claude Code. Read it fully before starting any phase.
