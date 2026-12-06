@@ -82,6 +82,13 @@ Every PR that changes behaviour, the UI, the wizard, settings, job states or the
 
 The website (`site/`, published to GitHub Pages) is kept up to date the same way: a PR that changes what a user sees or gets — features, requirements, supported languages/providers, privacy-relevant data flows, cost, the main window's look — updates `site/index.html` (and `site/img/` if a pictured screen changed) in the same PR. A change to what leaves the machine updates `docs/PRIVACY_POLICY.md` too (it becomes the site's privacy page). The PR description says what changed on the site, or why nothing needed to.
 
+## Security and supply chain
+
+- `main` takes changes only through squash-merged PRs with green required checks; direct pushes are blocked for everyone (rulesets, 2026-12-06), so the end-of-session status update is a small `docs:` PR too. `v*` tags are admin-only.
+- Actions are pinned to full commit SHAs with a `# vX.Y.Z` comment; checkouts use `persist-credentials: false`; never use `pull_request_target`, never paste `${{ }}` expressions into `run:` scripts (pass them via `env:`), and never add a secret to CI. The `supply-chain` job (zizmor + pip-audit) must stay green.
+- New dependencies are pinned to an exact version in the matching `requirements*.txt`; Dependabot (7-day cooldown) proposes updates, which go through CI like any PR.
+- Never approve CI for, or merge, an outside PR without reading every changed file; unexpected scripts, workflow or requirements changes are a stop sign (see the June 2026 PRs #32/#33).
+
 ## Tech Stack
 
 | Layer | Technology |
