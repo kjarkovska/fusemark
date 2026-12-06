@@ -46,7 +46,7 @@ ctranslate2==4.8.1
 distro==1.9.0
 docstring-parser==0.18.0
 eval-type-backport==0.4.0
-filelock==4.2.1
+filelock==4.3.3
 flatbuffers==25.12.19
 fsspec==2026.6.0
 h11==0.16.0
