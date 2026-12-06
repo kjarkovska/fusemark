@@ -94,14 +94,8 @@
     }
     .wizard-status-ok { color: #4caf50; font-size: 13px; margin-top: 8px; }
     .wizard-status-err { color: #f44336; font-size: 13px; margin-top: 8px; }
-    .wizard-skip-link {
-      display: none;
-      font-size: 13px;
-      color: var(--muted);
-      text-decoration: underline;
-      cursor: pointer;
-      margin-top: 10px;
-    }
+    .wizard-model-option.locked:not(.selected) { opacity: 0.5; cursor: not-allowed; }
+    .wizard-card button:disabled { opacity: 0.5; cursor: not-allowed; }
     .wizard-error { color: #f44336; font-size: 13px; margin-top: 6px; }
     .wizard-audio-player { margin-top: 12px; width: 100%; }
     .wizard-test-btn-row { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
@@ -113,106 +107,18 @@
 
     <div class="wizard-counter" id="wizard-counter"></div>
 
-    <!-- Step 1: Welcome -->
-    <div class="wizard-step" id="step-1">
+    <!-- Step order (#126): shared steps first, then the mode, then only what
+         the mode needs. The provider step exists only on the notes path;
+         WIZARD_PATHS in the script below is the single source of the order. -->
+
+    <!-- Welcome -->
+    <div class="wizard-step" id="step-welcome">
       <h1>{{ t.wizard_welcome_heading }}</h1>
       <p>{{ t.wizard_welcome_body }}</p>
     </div>
 
-    <!-- Step 2: LLM provider + API key -->
-    <div class="wizard-step" id="step-2">
-      <h2>{{ t.wizard_llm_heading }}</h2>
-      <p>{{ t.wizard_llm_body }}</p>
-
-      <!-- What FuseMark produces (#82): "Transcript only" needs no API key -->
-      <label class="wizard-provider-option">
-        <input type="radio" name="wizard-mode" value="notes" checked onchange="updateWizardMode()">
-        <div>
-          <div class="wizard-provider-label">{{ t.wizard_mode_notes }}</div>
-          <div class="wizard-provider-desc">{{ t.wizard_mode_notes_desc }}</div>
-        </div>
-      </label>
-      <label class="wizard-provider-option">
-        <input type="radio" name="wizard-mode" value="transcript" onchange="updateWizardMode()">
-        <div>
-          <div class="wizard-provider-label">{{ t.wizard_mode_transcript }}</div>
-          <div class="wizard-provider-desc">{{ t.wizard_mode_transcript_desc }}</div>
-        </div>
-      </label>
-
-      <div id="wizard-llm-setup" style="margin-top: 16px;">
-      <label class="wizard-provider-option">
-        <input type="radio" name="wizard-provider" value="anthropic" checked>
-        <div>
-          <div class="wizard-provider-label">Anthropic (Claude)</div>
-          <div class="wizard-provider-desc">console.anthropic.com</div>
-        </div>
-      </label>
-      <label class="wizard-provider-option">
-        <input type="radio" name="wizard-provider" value="openai">
-        <div>
-          <div class="wizard-provider-label">OpenAI (GPT-4o mini)</div>
-          <div class="wizard-provider-desc">platform.openai.com</div>
-        </div>
-      </label>
-      <label class="wizard-provider-option">
-        <input type="radio" name="wizard-provider" value="mistral">
-        <div>
-          <div class="wizard-provider-label">Mistral Small</div>
-          <div class="wizard-provider-desc">console.mistral.ai</div>
-        </div>
-      </label>
-
-      <div class="field" style="margin-top: 16px;">
-        <label>{{ t.wizard_llm_key_label }}</label>
-        <input type="password" id="wizard-llm-key" placeholder="sk-ant-..." autocomplete="off">
-      </div>
-      <div class="wizard-test-btn-row">
-        <button class="btn-secondary" onclick="testLlm()">{{ t.wizard_btn_test_connection }}</button>
-      </div>
-      <div id="wizard-llm-status"></div>
-      <div id="wizard-skip-llm" class="wizard-skip-link" onclick="skipLlm()">{{ t.wizard_skip_llm }}</div>
-      <div id="wizard-skip-warning" class="warning-banner" style="display:none; margin-top: 12px;">{{ t.wizard_llm_skip_warning }}</div>
-      </div>
-    </div>
-
-    <!-- Step 3: Whisper model download -->
-    <div class="wizard-step" id="step-3">
-      <h2>{{ t.wizard_model_heading }}</h2>
-      <p>{{ t.wizard_model_body }}</p>
-
-      <div class="field">
-        <label>{{ t.label_meeting_language }}</label>
-        <select id="wizard-language">
-          {% for l in languages %}
-          <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
-          {% endfor %}
-        </select>
-        <p class="field-hint">{{ t.hint_meeting_language }}</p>
-      </div>
-
-      <div class="wizard-model-option selected" id="wizard-model-large-v3-turbo" onclick="selectModel('large-v3-turbo')">
-        <div class="wizard-model-name">
-          large-v3-turbo
-          <span class="wizard-model-badge">{{ t.wizard_model_recommended }}</span>
-        </div>
-        <div class="wizard-model-meta">1.5 GB &bull; {{ t.wizard_turbo_note }}</div>
-      </div>
-      <div class="wizard-model-option" id="wizard-model-large-v3" onclick="selectModel('large-v3')">
-        <div class="wizard-model-name">large-v3</div>
-        <div class="wizard-model-meta">3.1 GB &bull; Maximum accuracy</div>
-      </div>
-
-      <button class="btn-secondary" id="wizard-dl-btn" onclick="downloadModel()" style="margin-top: 12px;">{{ t.wizard_btn_download_model }}</button>
-      <div class="wizard-progress-bar" id="wizard-progress-bar" style="display:none">
-        <div class="wizard-progress-fill" id="wizard-progress-fill"></div>
-      </div>
-      <div id="wizard-model-status"></div>
-      <p class="field-hint" id="wizard-model-hint">{{ t.wizard_model_required_hint }}</p>
-    </div>
-
-    <!-- Step 4: Audio devices + test recording -->
-    <div class="wizard-step" id="step-4">
+    <!-- Audio devices + test recording -->
+    <div class="wizard-step" id="step-audio">
       <h2>{{ t.wizard_audio_heading }}</h2>
       <p>{{ t.wizard_audio_body }}</p>
 
@@ -245,8 +151,113 @@
       </div>
     </div>
 
-    <!-- Step 5: Output folder -->
-    <div class="wizard-step" id="step-5">
+    <!-- What FuseMark produces (#82). Decides whether the provider step appears. -->
+    <div class="wizard-step" id="step-mode">
+      <h2>{{ t.wizard_mode_heading }}</h2>
+      <p>{{ t.wizard_mode_body }}</p>
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-mode" value="notes" {% if config.generate_notes_default != false %}checked{% endif %} onchange="updateNav()">
+        <div>
+          <div class="wizard-provider-label">{{ t.wizard_mode_notes }}</div>
+          <div class="wizard-provider-desc">{{ t.wizard_mode_notes_desc }}</div>
+        </div>
+      </label>
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-mode" value="transcript" {% if config.generate_notes_default == false %}checked{% endif %} onchange="updateNav()">
+        <div>
+          <div class="wizard-provider-label">{{ t.wizard_mode_transcript }}</div>
+          <div class="wizard-provider-desc">{{ t.wizard_mode_transcript_desc }}</div>
+        </div>
+      </label>
+    </div>
+
+    <!-- Transcription model + meeting language. The download runs in the
+         background; only the last step waits for it. -->
+    <div class="wizard-step" id="step-model">
+      <h2>{{ t.wizard_model_heading }}</h2>
+      <p>{{ t.wizard_model_body }}</p>
+
+      <div class="field" style="margin-bottom: 16px;">
+        <label>{{ t.label_meeting_language }}</label>
+        <select id="wizard-language">
+          {% for l in languages %}
+          <option value="{{ l.code }}" {% if (config.language or 'cs') == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+          {% endfor %}
+        </select>
+        <p class="field-hint">{{ t.hint_meeting_language }}</p>
+      </div>
+
+      <div class="wizard-model-option selected" id="wizard-model-large-v3-turbo" onclick="selectModel('large-v3-turbo')">
+        <div class="wizard-model-name">
+          large-v3-turbo
+          <span class="wizard-model-badge">{{ t.wizard_model_recommended }}</span>
+        </div>
+        <div class="wizard-model-meta">1.5 GB &bull; {{ t.wizard_turbo_note }}</div>
+      </div>
+      <div class="wizard-model-option" id="wizard-model-large-v3" onclick="selectModel('large-v3')">
+        <div class="wizard-model-name">large-v3</div>
+        <div class="wizard-model-meta">3.1 GB &bull; {{ t.wizard_large_note }}</div>
+      </div>
+
+      <button class="btn-secondary" id="wizard-dl-btn" onclick="downloadModel()" style="margin-top: 12px;">{{ t.wizard_btn_download_model }}</button>
+      <div class="wizard-progress-bar" id="wizard-progress-bar" style="display:none">
+        <div class="wizard-progress-fill" id="wizard-progress-fill"></div>
+      </div>
+      <div id="wizard-model-status"></div>
+      <p class="field-hint" id="wizard-model-hint">{{ t.wizard_model_background_hint }}</p>
+    </div>
+
+    <!-- AI provider + key + notes language: notes path only -->
+    <div class="wizard-step" id="step-llm">
+      <h2>{{ t.wizard_llm_heading }}</h2>
+      <p>{{ t.wizard_llm_body }}</p>
+
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-provider" value="anthropic" {% if (config.llm_provider or 'anthropic') == 'anthropic' %}checked{% endif %} onchange="updateKeyHint()">
+        <div>
+          <div class="wizard-provider-label">Anthropic (Claude)</div>
+          <div class="wizard-provider-desc">console.anthropic.com</div>
+        </div>
+      </label>
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-provider" value="openai" {% if config.llm_provider == 'openai' %}checked{% endif %} onchange="updateKeyHint()">
+        <div>
+          <div class="wizard-provider-label">OpenAI (GPT-4o mini)</div>
+          <div class="wizard-provider-desc">platform.openai.com</div>
+        </div>
+      </label>
+      <label class="wizard-provider-option">
+        <input type="radio" name="wizard-provider" value="mistral" {% if config.llm_provider == 'mistral' %}checked{% endif %} onchange="updateKeyHint()">
+        <div>
+          <div class="wizard-provider-label">Mistral Small</div>
+          <div class="wizard-provider-desc">console.mistral.ai</div>
+        </div>
+      </label>
+
+      <div class="field" style="margin-top: 16px;">
+        <label>{{ t.wizard_llm_key_label }}</label>
+        <input type="password" id="wizard-llm-key" autocomplete="off" oninput="clearKeyError()">
+        <p class="field-hint" id="wizard-key-stored" style="display:none">{{ t.wizard_key_stored }}</p>
+      </div>
+      <div class="wizard-test-btn-row">
+        <button class="btn-secondary" onclick="testLlm()">{{ t.wizard_btn_test_connection }}</button>
+      </div>
+      <div id="wizard-llm-status"></div>
+
+      <div class="field" style="margin-top: 20px;">
+        <label>{{ t.label_notes_language }}</label>
+        <select id="wizard-notes-language">
+          <option value="same">{{ t.opt_same_as_meeting }}</option>
+          {% for l in languages if l.code != 'auto' %}
+          <option value="{{ l.code }}" {% if config.notes_language == l.code %}selected{% endif %}>{{ t['lang_' ~ l.code] }}</option>
+          {% endfor %}
+        </select>
+        <p class="field-hint">{{ t.hint_notes_language }}</p>
+      </div>
+    </div>
+
+    <!-- Output folder (last step on both paths) -->
+    <div class="wizard-step" id="step-folder">
       <h2>{{ t.wizard_folder_heading }}</h2>
       <p>{{ t.wizard_folder_body }}</p>
 
@@ -261,6 +272,9 @@
         <div id="wizard-folder-msg" class="field-hint" style="margin-top: 6px;"></div>
         <div id="wizard-err-folder" class="wizard-error" style="display:none">{{ t.wizard_err_no_folder }}</div>
       </div>
+      <!-- Shown while the model from the model step is still downloading -->
+      <div id="wizard-final-model" class="field-hint" style="display:none; margin-top: 16px;"></div>
+      <div id="wizard-complete-err" class="wizard-error" style="display:none"></div>
     </div>
 
     <!-- Navigation -->
@@ -276,113 +290,155 @@
 <script>window.STRINGS = {{ t | tojson }};</script>
 <script>
   // -- State --
-  let currentStep = 1;
-  const TOTAL_STEPS = 5;
-  let llmSkipped = false;
-  let llmVerified = false;
+  // Step order per mode (#126). The provider step only exists when FuseMark
+  // writes AI notes; the counter and Back/Next follow the chosen path.
+  const WIZARD_PATHS = {
+    notes:      ['welcome', 'audio', 'mode', 'model', 'llm', 'folder'],
+    transcript: ['welcome', 'audio', 'mode', 'model', 'folder'],
+  };
+  // Providers that already have a key in Credential Manager (re-run wizard)
+  const STORED_KEYS = {{ stored_keys | tojson }};
+  let currentStep = 'welcome';
   let modelReady = false;
+  let modelError = '';
+  let downloadStarted = false;
   let selectedModel = 'large-v3-turbo';
   let downloadPollInterval = null;
-
-  // -- Navigation --
-  function showStep(n) {
-    for (let i = 1; i <= TOTAL_STEPS; i++) {
-      const el = document.getElementById('step-' + i);
-      if (el) el.classList.toggle('active', i === n);
-    }
-    currentStep = n;
-    updateNav();
-  }
-
-  function updateNav() {
-    const backBtn = document.getElementById('wizard-back-btn');
-    const nextBtn = document.getElementById('wizard-next-btn');
-    const counter = document.getElementById('wizard-counter');
-
-    counter.textContent = `${window.STRINGS.wizard_step_of_prefix} ${currentStep} ${window.STRINGS.wizard_step_of_infix} ${TOTAL_STEPS}`;
-    backBtn.style.display = currentStep > 1 ? '' : 'none';
-
-    if (currentStep === 1) {
-      nextBtn.textContent = window.STRINGS.wizard_btn_get_started;
-    } else if (currentStep === TOTAL_STEPS) {
-      nextBtn.textContent = window.STRINGS.wizard_btn_done;
-    } else {
-      nextBtn.textContent = window.STRINGS.wizard_btn_next;
-    }
-
-    // Step 3: disable Next until model ready
-    nextBtn.disabled = currentStep === 3 && !modelReady;
-  }
-
-  function goNext() {
-    if (currentStep === TOTAL_STEPS) {
-      complete();
-      return;
-    }
-    showStep(currentStep + 1);
-  }
-
-  function goBack() {
-    if (currentStep > 1) showStep(currentStep - 1);
-  }
-
-  // -- Step 2: LLM --
-  async function testLlm() {
-    const provider = document.querySelector('input[name="wizard-provider"]:checked').value;
-    const key = document.getElementById('wizard-llm-key').value.trim();
-    const statusEl = document.getElementById('wizard-llm-status');
-
-    if (!key) {
-      statusEl.innerHTML = `<div class="wizard-status-err">${window.STRINGS.wizard_err_no_key}</div>`;
-      return;
-    }
-
-    statusEl.innerHTML = `<div style="color:var(--muted);font-size:13px;margin-top:8px;">Testing…</div>`;
-    document.getElementById('wizard-skip-llm').style.display = 'none';
-
-    try {
-      const res = await fetch('/wizard/test-llm', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({provider, key}),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        llmVerified = true;
-        statusEl.innerHTML = `<div class="wizard-status-ok">✓ ${window.STRINGS.wizard_status_connected}</div>`;
-        document.getElementById('wizard-skip-llm').style.display = 'none';
-      } else {
-        llmVerified = false;
-        statusEl.innerHTML = `<div class="wizard-status-err">${data.error || 'Connection failed'}</div>`;
-        document.getElementById('wizard-skip-llm').style.display = '';
-      }
-    } catch (e) {
-      llmVerified = false;
-      statusEl.innerHTML = `<div class="wizard-status-err">Connection error</div>`;
-      document.getElementById('wizard-skip-llm').style.display = '';
-    }
-  }
 
   function transcriptOnly() {
     return document.querySelector('input[name="wizard-mode"]:checked').value === 'transcript';
   }
 
-  function updateWizardMode() {
-    document.getElementById('wizard-llm-setup').style.display = transcriptOnly() ? 'none' : '';
+  function wizardPath() {
+    return WIZARD_PATHS[transcriptOnly() ? 'transcript' : 'notes'];
   }
 
-  function skipLlm() {
-    llmSkipped = true;
-    llmVerified = false;
-    document.getElementById('wizard-skip-warning').style.display = '';
-    showStep(3);
+  // -- Navigation --
+  function showStep(name) {
+    document.querySelectorAll('.wizard-step').forEach(el =>
+      el.classList.toggle('active', el.id === 'step-' + name));
+    currentStep = name;
+    if (name === 'llm') updateKeyHint();
+    updateNav();
   }
 
-  // -- Step 3: Model --
+  function updateNav() {
+    const path = wizardPath();
+    const idx = path.indexOf(currentStep);
+    const last = idx === path.length - 1;
+    const backBtn = document.getElementById('wizard-back-btn');
+    const nextBtn = document.getElementById('wizard-next-btn');
+
+    document.getElementById('wizard-counter').textContent =
+      `${window.STRINGS.wizard_step_of_prefix} ${idx + 1} ${window.STRINGS.wizard_step_of_infix} ${path.length}`;
+    backBtn.style.display = idx > 0 ? '' : 'none';
+
+    if (idx === 0) {
+      nextBtn.textContent = window.STRINGS.wizard_btn_get_started;
+    } else if (last) {
+      nextBtn.textContent = window.STRINGS.wizard_btn_done;
+    } else {
+      nextBtn.textContent = window.STRINGS.wizard_btn_next;
+    }
+
+    // Only the last step waits for the model download (#126)
+    nextBtn.disabled = last && !modelReady;
+    updateFinalModelStatus(last);
+  }
+
+  function goNext() {
+    const path = wizardPath();
+    const idx = path.indexOf(currentStep);
+    if (currentStep === 'model' && !modelReady && !downloadStarted) downloadModel();
+    if (currentStep === 'llm' && !keyAvailable()) {
+      showLlmStatus(false, window.STRINGS.wizard_err_no_key);
+      return;
+    }
+    if (idx === path.length - 1) {
+      complete();
+      return;
+    }
+    showStep(path[idx + 1]);
+  }
+
+  function goBack() {
+    const path = wizardPath();
+    const idx = path.indexOf(currentStep);
+    if (idx > 0) showStep(path[idx - 1]);
+  }
+
+  // -- Provider step --
+  function selectedProvider() {
+    return document.querySelector('input[name="wizard-provider"]:checked').value;
+  }
+
+  // Notes need a key: typed here, or already stored for this provider.
+  function keyAvailable() {
+    return !!document.getElementById('wizard-llm-key').value.trim() || !!STORED_KEYS[selectedProvider()];
+  }
+
+  function updateKeyHint() {
+    document.getElementById('wizard-key-stored').style.display = STORED_KEYS[selectedProvider()] ? '' : 'none';
+    clearKeyError();
+  }
+
+  function clearKeyError() {
+    document.getElementById('wizard-llm-status').innerHTML = '';
+  }
+
+  function showLlmStatus(ok, text) {
+    const el = document.getElementById('wizard-llm-status');
+    el.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = ok ? 'wizard-status-ok' : 'wizard-status-err';
+    div.textContent = ok ? '✓ ' + text : text;
+    el.appendChild(div);
+  }
+
+  async function testLlm() {
+    const provider = selectedProvider();
+    const key = document.getElementById('wizard-llm-key').value.trim();
+    if (!key && !STORED_KEYS[provider]) {
+      showLlmStatus(false, window.STRINGS.wizard_err_no_key);
+      return;
+    }
+    const statusEl = document.getElementById('wizard-llm-status');
+    statusEl.innerHTML = `<div style="color:var(--muted);font-size:13px;margin-top:8px;">${window.STRINGS.wizard_testing}</div>`;
+    try {
+      // An empty field tests the key already stored for this provider
+      const res = key
+        ? await fetch('/wizard/test-llm', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({provider, key}),
+          })
+        : await fetch('/api/test-llm-stored', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({provider}),
+          });
+      const data = await res.json();
+      if (data.ok) {
+        showLlmStatus(true, window.STRINGS.wizard_status_connected);
+      } else {
+        showLlmStatus(false, data.error || window.STRINGS.wizard_err_connection);
+      }
+    } catch (e) {
+      showLlmStatus(false, window.STRINGS.wizard_err_connection);
+    }
+  }
+
+  // -- Model step --
   function selectModel(name) {
+    if (downloadStarted) return;  // one download at a time; pick before starting
     selectedModel = name;
+    modelReady = false;
     document.querySelectorAll('.wizard-model-option').forEach(el => el.classList.remove('selected'));
     document.getElementById('wizard-model-' + name).classList.add('selected');
+    document.getElementById('wizard-dl-btn').style.display = '';
+    document.getElementById('wizard-model-hint').style.display = '';
+    document.getElementById('wizard-model-status').textContent = '';
+    document.getElementById('wizard-progress-bar').style.display = 'none';
     checkModelAlreadyDownloaded();
   }
 
@@ -395,20 +451,43 @@
         modelReady = true;
         showModelReady();
       } else if (info && info.downloading) {
-        document.getElementById('wizard-progress-bar').style.display = '';
+        markDownloadStarted();
         startDownloadPoll();
       }
     } catch (e) {}
   }
 
-  async function downloadModel() {
+  function markDownloadStarted() {
+    downloadStarted = true;
+    modelError = '';
     const dlBtn = document.getElementById('wizard-dl-btn');
     dlBtn.disabled = true;
     dlBtn.textContent = window.STRINGS.wizard_downloading;
     document.getElementById('wizard-progress-bar').style.display = '';
     document.getElementById('wizard-model-hint').style.display = 'none';
-    document.getElementById('wizard-model-status').textContent = '';
+    document.querySelectorAll('.wizard-model-option').forEach(el => el.classList.add('locked'));
+  }
 
+  function downloadFailed(message) {
+    downloadStarted = false;
+    modelError = message;
+    const dlBtn = document.getElementById('wizard-dl-btn');
+    dlBtn.disabled = false;
+    dlBtn.textContent = window.STRINGS.wizard_btn_resume_download;
+    document.getElementById('wizard-progress-bar').style.display = 'none';
+    const status = document.getElementById('wizard-model-status');
+    status.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = 'wizard-status-err';
+    div.textContent = message;
+    status.appendChild(div);
+    document.querySelectorAll('.wizard-model-option').forEach(el => el.classList.remove('locked'));
+    updateNav();
+  }
+
+  async function downloadModel() {
+    markDownloadStarted();
+    document.getElementById('wizard-model-status').textContent = '';
     try {
       const res = await fetch('/api/download-model', {
         method: 'POST',
@@ -417,17 +496,12 @@
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        dlBtn.disabled = false;
-        dlBtn.textContent = window.STRINGS.wizard_btn_download_model;
-        document.getElementById('wizard-model-status').innerHTML =
-          `<div class="wizard-status-err">${data.error || res.status}</div>`;
-        document.getElementById('wizard-progress-bar').style.display = 'none';
+        downloadFailed(data.error || String(res.status));
         return;
       }
       startDownloadPoll();
     } catch (e) {
-      dlBtn.disabled = false;
-      dlBtn.textContent = window.STRINGS.wizard_btn_download_model;
+      downloadFailed(window.STRINGS.wizard_err_connection);
     }
   }
 
@@ -449,35 +523,48 @@
         } else if (info.error) {
           clearInterval(downloadPollInterval);
           downloadPollInterval = null;
-          document.getElementById('wizard-model-status').innerHTML =
-            `<div class="wizard-status-err">${info.error}</div>`;
-          const dlBtn = document.getElementById('wizard-dl-btn');
-          dlBtn.disabled = false;
-          dlBtn.textContent = window.STRINGS.wizard_btn_resume_download;
-          document.getElementById('wizard-progress-bar').style.display = 'none';
+          downloadFailed(info.error);
         }
       } catch (e) {}
     }, 2000);
   }
 
+  let progressText = '';
   function updateProgress(downloadedMb, totalMb) {
     const pct = totalMb > 0 ? Math.round((downloadedMb / totalMb) * 100) : 0;
     document.getElementById('wizard-progress-fill').style.width = pct + '%';
-    document.getElementById('wizard-model-status').textContent =
-      `${window.STRINGS.wizard_downloading} ${downloadedMb} MB / ${totalMb} MB`;
+    progressText = `${window.STRINGS.wizard_downloading} ${downloadedMb} MB / ${totalMb} MB`;
+    document.getElementById('wizard-model-status').textContent = progressText;
+    updateNav();
   }
 
   function showModelReady() {
     document.getElementById('wizard-progress-fill').style.width = '100%';
     document.getElementById('wizard-model-status').innerHTML =
       `<div class="wizard-status-ok">✓ ${window.STRINGS.wizard_model_ready}</div>`;
-    const dlBtn = document.getElementById('wizard-dl-btn');
-    dlBtn.style.display = 'none';
+    document.getElementById('wizard-dl-btn').style.display = 'none';
     document.getElementById('wizard-model-hint').style.display = 'none';
     updateNav();
   }
 
-  // -- Step 4: Test recording --
+  // On the last step: why Done is still disabled, while the model downloads.
+  function updateFinalModelStatus(onLastStep) {
+    const el = document.getElementById('wizard-final-model');
+    if (!onLastStep || modelReady) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = '';
+    if (modelError) {
+      el.className = 'wizard-error';
+      el.textContent = window.STRINGS.wizard_final_model_failed + ' ' + modelError;
+    } else {
+      el.className = 'field-hint';
+      el.textContent = window.STRINGS.wizard_final_model_waiting + (progressText ? ' ' + progressText : '');
+    }
+  }
+
+  // -- Audio step: test recording --
   async function testRecording() {
     const btn = document.getElementById('wizard-rec-btn');
     const statusEl = document.getElementById('wizard-audio-status');
@@ -492,15 +579,15 @@
         audio.src = '/wizard/playback/' + data.filename;
         audio.style.display = '';
       } else {
-        statusEl.textContent = data.error || 'Recording failed';
+        statusEl.textContent = data.error || window.STRINGS.wizard_err_recording;
       }
     } catch (e) {
-      statusEl.textContent = 'Recording failed';
+      statusEl.textContent = window.STRINGS.wizard_err_recording;
     }
     btn.disabled = false;
   }
 
-  // -- Step 5: Browse folder --
+  // -- Folder step --
   async function browseFolder() {
     try {
       const res = await fetch('/wizard/browse-folder', {method: 'POST'});
@@ -519,16 +606,29 @@
   async function complete() {
     const vaultPath = document.getElementById('wizard-vault-path').value.trim();
     const errEl = document.getElementById('wizard-err-folder');
+    const completeErr = document.getElementById('wizard-complete-err');
+    completeErr.style.display = 'none';
     if (!vaultPath) {
       errEl.style.display = '';
       return;
     }
     errEl.style.display = 'none';
 
-    const provider = document.querySelector('input[name="wizard-provider"]:checked').value;
-    const key = document.getElementById('wizard-llm-key').value.trim();
-    const outDev = document.getElementById('wizard-output-device').value;
-    const inDev = document.getElementById('wizard-input-device').value;
+    const notes = !transcriptOnly();
+    const body = {
+      whisper_model: selectedModel,
+      output_device: document.getElementById('wizard-output-device').value || null,
+      input_device: document.getElementById('wizard-input-device').value || null,
+      vault_path: vaultPath,
+      generate_notes_default: notes,
+      language: document.getElementById('wizard-language').value,
+    };
+    if (notes) {
+      // The provider step's values only count on the notes path
+      body.llm_provider = selectedProvider();
+      body.llm_key = document.getElementById('wizard-llm-key').value.trim();
+      body.notes_language = document.getElementById('wizard-notes-language').value;
+    }
     const nextBtn = document.getElementById('wizard-next-btn');
     nextBtn.disabled = true;
 
@@ -536,29 +636,24 @@
       const res = await fetch('/wizard/complete', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          llm_provider: provider,
-          llm_key: key,
-          whisper_model: selectedModel,
-          output_device: outDev || null,
-          input_device: inDev || null,
-          vault_path: vaultPath,
-          llm_skipped: llmSkipped,
-          generate_notes_default: !transcriptOnly(),
-          language: document.getElementById('wizard-language').value,
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (data.ok) {
         window.location.href = '/';
+        return;
       }
+      completeErr.textContent = data.error || window.STRINGS.wizard_err_connection;
+      completeErr.style.display = '';
     } catch (e) {
-      nextBtn.disabled = false;
+      completeErr.textContent = window.STRINGS.wizard_err_connection;
+      completeErr.style.display = '';
     }
+    nextBtn.disabled = false;
   }
 
   // -- Init --
-  showStep(1);
+  showStep('welcome');
   checkModelAlreadyDownloaded();
 </script>
 </body>

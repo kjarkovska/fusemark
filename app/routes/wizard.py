@@ -14,6 +14,8 @@ bp = Blueprint("wizard", __name__)
 
 logger = logging.getLogger(__name__)
 
+_PROVIDERS = ("anthropic", "openai", "mistral")
+
 
 @bp.route("/wizard")
 def wizard():
@@ -22,7 +24,11 @@ def wizard():
         return redirect("/")
     devices = server._get_devices()
     t = get_strings(config.get("ui_language", "en"))
-    return render_template("wizard.html", config=config, devices=devices, t=t)
+    # A re-run wizard can keep a key that is already in Credential Manager
+    from app.llm import has_api_key
+    stored_keys = {p: has_api_key(p) for p in _PROVIDERS}
+    return render_template("wizard.html", config=config, devices=devices, t=t,
+                           stored_keys=stored_keys)
 
 
 @bp.route("/wizard/test-llm", methods=["POST"])
@@ -120,8 +126,16 @@ def wizard_complete():
     except (TypeError, ValueError) as exc:
         return jsonify({"ok": False, "error": f"Invalid setting: {exc}"}), 400
 
-    provider = data.get("llm_provider", "anthropic")
+    notes_on = bool(data.get("generate_notes_default", True))
+    provider = data.get("llm_provider") or cfg.load().get("llm_provider", "anthropic")
+    if provider not in _PROVIDERS:
+        return jsonify({"ok": False, "error": f"Invalid setting: llm_provider={provider!r}"}), 400
     key = (data.get("llm_key") or "").strip()
+    # No path ends setup with AI notes on and no key to write them (#126)
+    from app.llm import has_api_key
+    if notes_on and not key and not has_api_key(provider):
+        t = get_strings(cfg.load().get("ui_language", "en"))
+        return jsonify({"ok": False, "error": t["wizard_err_notes_need_key"]}), 400
     if key:
         if provider == "anthropic":
             from app.llm.anthropic_provider import set_api_key
@@ -136,15 +150,19 @@ def wizard_complete():
     # the startup update check writes config.json concurrently (#99).
     with cfg.lock():
         config = cfg.load()
-        for field in ("llm_provider", "whisper_model", "vault_path"):
+        for field in ("whisper_model", "vault_path"):
             if field in data:
                 config[field] = data[field]
-        if "generate_notes_default" in data:
-            config["generate_notes_default"] = bool(data["generate_notes_default"])
+        config["generate_notes_default"] = notes_on
+        if notes_on:
+            config["llm_provider"] = provider
         lang_code = data.get("language")
         if lang_code and cfg.language_code_valid(lang_code):
             config["language"] = lang_code
             config["language_name"] = cfg.language_name(lang_code)
+        notes_lang = data.get("notes_language")
+        if notes_lang == "same" or cfg.language_code_valid(notes_lang, allow_auto=False):
+            config["notes_language"] = notes_lang
         config.update(devices)
         config["setup_complete"] = True
         cfg.save(config)

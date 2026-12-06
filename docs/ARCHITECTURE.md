@@ -31,7 +31,7 @@ app/
 │   ├── prompts_glossary.py open glossary, open prompts folder, prompt override status
 │   ├── updates.py         update check / cached status, open https URL in browser
 │   └── wizard.py          first-run wizard: LLM test, test recording + playback, browse folder,
-│                          complete, reset
+│                          complete (refuses AI notes without a key), reset
 ├── recording_service.py Recording lifecycle (start/stop, elapsed time, tray notify),
 │                        ffmpeg-missing guard, re-mix of kept partials, startup salvage
 ├── recorder.py          WASAPI dual-stream capture streamed to partial WAVs, RMS level meter
