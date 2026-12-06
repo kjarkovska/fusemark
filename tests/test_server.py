@@ -1383,6 +1383,43 @@ def test_wizard_tells_page_which_providers_have_a_stored_key(flask_client, tmp_p
     assert 'const STORED_KEYS = {"anthropic": false, "mistral": false, "openai": true};' in html
 
 
+
+def test_wizard_language_switch_marks_current_language(flask_client, tmp_path, monkeypatch):
+    html = _wizard_html(flask_client, tmp_path, monkeypatch, ui_language="cs")
+    assert 'id="wizard-lang"' in html
+    assert 'lang="cs" aria-pressed="true"' in html
+    assert 'lang="en" aria-pressed="false"' in html
+
+
+def test_wizard_ui_language_switch_during_setup(flask_client, tmp_path, monkeypatch):
+    from app import server
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, ui_language="en", language="en")
+    tray = MagicMock()
+    monkeypatch.setattr(server._recording_service, "_tray", tray)
+    r = flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "cs"}),
+                          content_type="application/json")
+    assert r.get_json()["ok"] is True
+    saved = cfg.load()
+    # the meeting language follows during setup; the model step shows it to confirm
+    assert (saved["ui_language"], saved["language"], saved["language_name"]) == ("cs", "cs", "Czech")
+    tray.refresh_menu.assert_called_once()
+
+
+def test_wizard_ui_language_switch_on_rerun_keeps_meeting_language(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=True, ui_language="cs", language="cs")
+    flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "en"}),
+                      content_type="application/json")
+    saved = cfg.load()
+    assert (saved["ui_language"], saved["language"]) == ("en", "cs")
+
+
+def test_wizard_ui_language_rejects_unknown(flask_client, tmp_path, monkeypatch):
+    cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False, ui_language="en")
+    r = flask_client.post("/wizard/ui-language", data=json.dumps({"ui_language": "de"}),
+                          content_type="application/json")
+    assert r.status_code == 400
+    assert cfg.load()["ui_language"] == "en"
+
 def test_wizard_complete_refuses_notes_without_key(flask_client, tmp_path, monkeypatch):
     cfg = _use_tmp_config(tmp_path, monkeypatch, setup_complete=False)
     monkeypatch.setattr("app.llm.has_api_key", lambda provider=None: False)
@@ -1961,6 +1998,7 @@ _EXPECTED_ROUTES = {
     ("/wizard/reset", ("POST",)),
     ("/wizard/test-llm", ("POST",)),
     ("/wizard/test-recording", ("POST",)),
+    ("/wizard/ui-language", ("POST",)),
 }
 
 

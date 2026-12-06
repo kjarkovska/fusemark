@@ -220,6 +220,22 @@ def check_wizard_navigation(run: Run, lang):
         if got["seen"] != steps or not got["last"].rstrip().endswith(str(total)):
             run.problems.append(f"{lang}: wizard {mode} path went {got}, expected {steps}, {total} steps")
 
+
+def check_wizard_language_switch(run: Run, lang):
+    """The welcome step's language switch saves, reloads and shows the
+    other language; it's hidden on later steps."""
+    other = "cs" if lang == "en" else "en"
+    expected_prefix = {"en": "Step", "cs": "Krok"}[other]
+    run.goto("/wizard")  # fresh page: the switch shows on the welcome step only
+    with run.page.expect_navigation():
+        run.page.click(f"#wizard-lang button[lang={other}]")
+    counter = run.page.inner_text("#wizard-counter")
+    if not counter.lower().startswith(expected_prefix.lower()):
+        run.problems.append(f"{lang}: language switch to {other} shows counter {counter!r}")
+    hidden = run.page.evaluate("showStep('audio'); getComputedStyle(document.getElementById('wizard-lang')).display")
+    if hidden != "none":
+        run.problems.append(f"{lang}: language switch still visible after the welcome step")
+
 def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     def configure(**overrides):
         cfg.save({**base_config, "ui_language": lang, **overrides})
@@ -277,6 +293,8 @@ def run_language(run: Run, lang, cfg, q, server, jobs, base_config):
     configure(setup_complete=False)
     run.goto("/wizard")
     check_wizard_navigation(run, lang)
+    check_wizard_language_switch(run, lang)
+    configure(setup_complete=False)  # the switch saved the other language
     run.goto("/wizard")
     # showStep() only from here: Next on the model step can start a real download.
     for n, step in enumerate(WIZARD_NOTES_PATH, start=1):

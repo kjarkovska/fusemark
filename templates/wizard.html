@@ -96,6 +96,12 @@
     .wizard-status-err { color: #f44336; font-size: 13px; margin-top: 8px; }
     .wizard-model-option.locked:not(.selected) { opacity: 0.5; cursor: not-allowed; }
     .wizard-card button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .wizard-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .wizard-top { margin-bottom: 20px; }
+    .wizard-top .wizard-counter { margin-bottom: 0; }
+    .wizard-lang { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .wizard-lang button { background: transparent; border: 0; color: var(--muted); font-size: 12px; padding: 4px 10px; cursor: pointer; }
+    .wizard-lang button[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue-text); }
     .wizard-error { color: #f44336; font-size: 13px; margin-top: 6px; }
     .wizard-audio-player { margin-top: 12px; width: 100%; }
     .wizard-test-btn-row { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
@@ -105,7 +111,16 @@
 <div class="wizard-shell">
   <div class="wizard-card">
 
-    <div class="wizard-counter" id="wizard-counter"></div>
+    <div class="wizard-top">
+      <div class="wizard-counter" id="wizard-counter"></div>
+      <!-- Interface language: a fresh install guesses from Windows; this corrects it.
+           Welcome step only, so a reload can't lose anything typed later. -->
+      <div class="wizard-lang" id="wizard-lang" role="group" aria-label="{{ t.group_ui_language }}">
+        {% for code, name in [('en', t.opt_lang_en), ('cs', t.opt_lang_cs)] %}
+        <button type="button" lang="{{ code }}" aria-pressed="{{ 'true' if (config.ui_language or 'en') == code else 'false' }}" onclick="setUiLanguage('{{ code }}')">{{ name }}</button>
+        {% endfor %}
+      </div>
+    </div>
 
     <!-- Step order (#126): shared steps first, then the mode, then only what
          the mode needs. The provider step exists only on the notes path;
@@ -318,6 +333,7 @@
     document.querySelectorAll('.wizard-step').forEach(el =>
       el.classList.toggle('active', el.id === 'step-' + name));
     currentStep = name;
+    document.getElementById('wizard-lang').style.display = name === 'welcome' ? '' : 'none';
     if (name === 'llm') updateKeyHint();
     updateNav();
   }
@@ -365,6 +381,17 @@
     const path = wizardPath();
     const idx = path.indexOf(currentStep);
     if (idx > 0) showStep(path[idx - 1]);
+  }
+
+  async function setUiLanguage(code) {
+    try {
+      const res = await fetch('/wizard/ui-language', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ui_language: code}),
+      });
+      if ((await res.json()).ok) window.location.reload();
+    } catch (e) {}
   }
 
   // -- Provider step --

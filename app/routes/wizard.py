@@ -117,6 +117,28 @@ def wizard_browse_folder():
         }), 200
 
 
+@bp.route("/wizard/ui-language", methods=["POST"])
+def wizard_ui_language():
+    """Language switch on the welcome step. A fresh install guesses from
+    Windows (config.fresh_defaults); this corrects a wrong guess. During
+    setup the meeting language follows too — the model step shows it to
+    confirm."""
+    lang = (request.get_json(silent=True) or {}).get("ui_language")
+    if lang not in ("en", "cs"):
+        return jsonify({"ok": False, "error": f"Invalid setting: ui_language={lang!r}"}), 400
+    with cfg.lock():
+        config = cfg.load()
+        config["ui_language"] = lang
+        if not config.get("setup_complete"):
+            config["language"] = lang
+            config["language_name"] = cfg.language_name(lang)
+        cfg.save(config)
+    tray = server._recording_service.tray
+    if tray:
+        tray.refresh_menu()  # tray labels follow the UI language (#130)
+    return jsonify({"ok": True})
+
+
 @bp.route("/wizard/complete", methods=["POST"])
 def wizard_complete():
     data = request.get_json(silent=True) or {}
