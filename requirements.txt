@@ -64,7 +64,7 @@ jinja2==3.1.6
 jiter==0.16.0
 jsonpath-python==1.1.6
 markupsafe==3.0.3
-more-itertools==11.1.0
+more-itertools==11.2.1
 numpy==2.5.1   # also a direct dep as of #43 — app/recorder.py uses it for level-meter RMS
 onnxruntime==1.27.0
 opentelemetry-api==1.45.2
