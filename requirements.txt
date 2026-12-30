@@ -38,7 +38,7 @@ annotated-types==0.7.0
 anyio==4.14.2
 av==18.0.0
 blinker==1.9.0
-bottle==0.13.4
+bottle==0.13.5
 certifi==2026.10.18
 cffi==2.1.0
 clr_loader==0.3.1
