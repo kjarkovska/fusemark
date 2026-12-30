@@ -3,7 +3,7 @@
 # transcription on real hardware before committing.
 
 # Phase 1 — Audio Capture
-pyaudiowpatch==0.2.12.8   # WASAPI loopback support on Windows (replaces sounddevice for this use case)
+pyaudiowpatch==0.2.12.9   # WASAPI loopback support on Windows (replaces sounddevice for this use case)
 # stdlib: wave, subprocess, tempfile, threading — no extra installs needed
 # system dep: ffmpeg must be in PATH (for mp3 encoding and mixing)
 
