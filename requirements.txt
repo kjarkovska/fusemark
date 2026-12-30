@@ -48,7 +48,7 @@ docstring-parser==0.18.0
 eval-type-backport==0.4.0
 filelock==4.3.3
 flatbuffers==25.12.19
-fsspec==2026.6.0
+fsspec==2026.9.0
 h11==0.16.0
 hf-xet==1.5.1
 httpcore==1.0.9
