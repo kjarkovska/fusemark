@@ -3,8 +3,8 @@
 # changes what a release tag actually ships. When upgrading, bump one line and
 # let CI validate (for pyinstaller: also rebuild and smoke-test the packaged exe).
 
-ruff==0.17.6
+ruff==0.17.8
 pytest==9.2.0
-playwright==1.65.3   # tests/ui/screenshots.py (#123); browsers: python -m playwright install chromium
+playwright==1.66.1   # tests/ui/screenshots.py (#123); browsers: python -m playwright install chromium
 pyinstaller==6.22.3   # release builds only; keep in sync with local build machine
-markdown==3.11.4     # site/build.py renders docs/PRIVACY_POLICY.md for GitHub Pages (#72)
+markdown==3.11.5     # site/build.py renders docs/PRIVACY_POLICY.md for GitHub Pages (#72)
