@@ -4,10 +4,93 @@ Consolidated review log, newest first. One file for all reviews — do not creat
 
 | Date | Version | Scope | Findings filed as |
 |---|---|---|---|
+| [2027-01-01](#review-2027-01-01) | v1.1.0 + unreleased v1.2 work on `main` | Monthly review: code changed since 2026-12-04, plus audit of earlier reviews | #168–#171 |
 | [2026-12-04](#review-2026-12-04) | v1.1.0 | Full application review + audit of earlier reviews for unfiled items | #88–#106 |
 | [2026-08-02](#glossary-workflows-verification-2026-08-02) | v1.1 (unreleased) | Glossary workflows end-to-end (#35) | 2 bugs, fixed in the same pass — no new issues filed |
 | [2026-07-10](#review-2026-07-10) | v1.0.1 | Full application review | #51–#60, comments on #44/#35 |
 | [2026-07-04](#review-2026-07-04) | v1.0.0 | Full codebase: security / technical / privacy / enhancements | #36–#45 |
+
+---
+
+# Review: 2027-01-01
+
+**Reviewer:** Claude (Opus 5.5), scheduled monthly review
+**Scope:** The code changed since the 2026-12-04 review (the #88–#100 fixes, #45 jobs panel, #82 transcript-only mode, #116 meeting/notes language, #126–#130 and #141 wizard and i18n work), then a pass over what earlier reviews didn't cover, and an audit of the earlier findings.
+**Posture:** Report only. No application code was changed.
+
+Version reviewed: v1.1.0 (`app/version.py`), `main` at `50f6246`. Since 2026-12-06 only dependency bumps and CI changes have landed (#155–#161).
+
+Findings filed as GitHub issues on 2027-01-01, all in the v1.2 milestone: H1→[#168](https://github.com/kjarkovska/fusemark/issues/168), M1→[#169](https://github.com/kjarkovska/fusemark/issues/169), M2→[#170](https://github.com/kjarkovska/fusemark/issues/170), L1→[#171](https://github.com/kjarkovska/fusemark/issues/171).
+
+## TL;DR
+
+The December fixes hold up. The #88 raw-audio fix, the #91 backoff, the #89 in-place glossary append, the #45 open/remove routes (vault-only, Recycle Bin) and the wizard rework all do what their PRs say, and the Host/Origin guard and path guards are still in place.
+
+The one finding that needs fixing first is another way to lose audio:
+
+- **H1 (data loss):** "Clear history" removes `error` jobs as well as `done` ones, with no confirmation. Their files become orphans: a recording the user chose to keep, or an error job's mp3, is then deleted by "Delete processed recordings", and the raw audio of a failed mix (#88) is deleted at the next startup.
+
+The two medium findings are user content in the vault and the scratch pad: "Generate notes" rewrites an edited transcript file (M1), and scratch notes are lost when a recording is stopped from the tray, then attached to the next meeting (M2).
+
+H1 and M1 were reproduced with throwaway tests against the real queue, routes, worker and salvage code. The tests were not committed. M2 was confirmed by tracing the JS paths.
+
+## 1. High
+
+### H1 — "Clear history" orphans kept and error-job recordings, which are then deleted permanently → [#168](https://github.com/kjarkovska/fusemark/issues/168)
+`clearCompleted()` in `app.js` calls `DELETE /jobs` without a confirmation, and `queue.clear_completed()` deletes every `done` and `error` row. `server.cleanup_recordings()` treats any mp3 without a job as an orphan, and `salvage_interrupted_recordings()` discards partial WAVs without a job. So: (1) a `keep_audio=1` recording survives "Delete processed recordings" only until history is cleared; (2) an error job's mp3 loses its Retry button and is deleted on the next cleanup; (3) the raw partials of a failed mix are deleted at the next start. This brings back #88 through a normal UI action. "Remove from queue" on an `audio_convert` job does the same to its partials, and its popup offers no audio checkbox, because `has_audio` is false. Fix: clear only `done` jobs and ask first; keep kept recordings out of orphan cleanup; recycle the partials instead of unlinking them.
+
+## 2. Medium
+
+### M1 — "Generate notes" and retries overwrite the transcript file in the vault → [#169](https://github.com/kjarkovska/fusemark/issues/169)
+`_generate()` always calls `_save_job_transcript()`, which writes `existing_path` with `"w"` from `jobs.transcript`. Someone who edits a transcript-only job's transcript (#82) and then presses "Generate notes" loses their edits, and the note is generated from the old text. Automatic retries and a manual Retry overwrite the file the same way. Fix: write the transcript file once per job.
+
+### M2 — Scratch notes lost on a tray stop, then attached to the next meeting → [#170](https://github.com/kjarkovska/fusemark/issues/170)
+The scratch pad reaches the server only in the body of the window's own `POST /stop`. After a tray stop (or a quit), `syncRecordingState()` → `leaveRecordingUI()` hides the pad without clearing it. The notes never reach the job, and the next recording stopped from the window sends them as that job's `scratch_notes`. They end up in the wrong transcript file and the wrong LLM prompt. Fix: save the pad to the job while recording, and clear it once the server has it.
+
+## 3. Low
+
+- **L1 — Switching Whisper models keeps the old one loaded** → [#171](https://github.com/kjarkovska/fusemark/issues/171). `transcription/local.py` `MODEL_CACHE` is keyed on model and directory and never evicted, so switching between turbo and large-v3 keeps both in RAM until the app restarts.
+
+## 4. Audit of earlier reviews
+
+2026-12-04 findings:
+
+| Item | Issue | Status on 2027-01-01 |
+|---|---|---|
+| H1 — failed ffmpeg mix deletes raw audio | #88 | Fixed (#109). Partials are kept, and Retry and startup salvage re-mix them. See H1 above for a new path that still deletes them. |
+| M1 — glossary approve wipes user edits | #89 | Fixed (#113): rows are appended in place, the write is atomic, and an unexpected header gets a 409. |
+| M2 — glossary biases only the first ~30 s | #90 | Open. `hotwords=` was reverted (#115) because Whisper recited glossary terms. `initial_prompt` only, as before. |
+| M3 — 4xx retried, no backoff | #91 | Fixed (#112): `LLMRequestError`, `RETRY_DELAYS`, `next_attempt_at`. |
+| M4 — tray shows recording after a failed start | #92 | Fixed (#110). |
+| M5 — empty transcript sent to the LLM | #93 | Fixed (#111): `NO_SPEECH` error, no LLM call. |
+| M6 — large-v3 silently reverted | #94 | Fixed (#111). |
+| L1 — imported non-mp3 never cleaned or counted | #95 | Open, still present: `_enforce_size_limit()` and `cleanup_recordings()` still glob `*.mp3` only. |
+| L2 — hard-coded LLM model IDs | #96 | Closed as superseded by #133, which is open. `MODEL` constants are unchanged. |
+| L3 — partial WAVs over 4 GB | #97 | Open, still unverified. |
+| L4 — port 5000 hard-coded, fixed 0.8 s wait | #98 | Open, still present (`main.py`). |
+| L5 — wizard writes skip `cfg.lock()` | #99 | Fixed (#111). `/wizard/complete`, `/wizard/ui-language` and `/wizard/reset` all hold the lock. |
+| T4 — unvalidated casts | #100 | Fixed (#111): `parse_device_index()`, `max_recordings_gb` check. |
+| S4 — transcript not delimited in prompts | #101 | Open. |
+| U4 — meeting date and new folder in the recording flow | #102 | Open, no milestone. |
+| B1–B4 — ideas | #103–#106 | Open, no milestone. |
+
+Findings from 2026-07-04 and 2026-07-10 were confirmed closed in the 2026-12-04 audit, and none has come back. No earlier finding was found unfiled.
+
+## 5. Checked and fine
+
+- **#88 fix:** `Recorder.save()` deletes the partials only after ffmpeg succeeds; `Recorder.stop()` releases each stream and handle on its own; `RecordingService.stop()` never discards; `partials_are_salvageable()` is used by both startup salvage and `cleanup_recordings()`; `start()` refuses to record without ffmpeg.
+- **#45 routes:** `/jobs/<id>/open` and `DELETE /jobs/<id>` act only on stored paths, checked with `realpath` plus `commonpath` against the vault or the recordings directory, and recycle rather than unlink. Job cards escape every interpolated value with `esc()`.
+- **#91 retry scheduling:** `_is_due()` never blocks a fresh or manually retried job, and an unreadable timestamp doesn't block either.
+- **#89 glossary:** in-place append keeps CRLF, frontmatter and extra columns; the route re-reads suggestions from the DB, so the browser can't inject terms.
+- **Wizard:** the test recording holds a single-flight lock, refuses while a real recording runs or ffmpeg is missing, and cleans up on failure; `/wizard/complete` validates provider and devices.
+- **Security:** the Host/Origin `before_request` guard covers every blueprint; an `Origin: null` is rejected; `load_template()`, `save_note()` and wizard playback keep their path guards; keys stay in keyring only.
+- **Privacy:** transcript-only jobs make no LLM call, glossary suggestions included.
+
+## Appendix — What was reviewed
+
+- Read in full: `worker.py`, `recording_service.py`, `recorder.py`, `routes/jobs.py`, `routes/wizard.py`, `routes/settings_api.py`, `routes/recording.py`, `notes.py`, `glossary.py`, `config.py`, `transcription/local.py`, `main.py`, and the relevant parts of `server.py`, `queue.py`, `llm/__init__.py`, `utils.py`. In `static/app.js`: recording and sync, the job card renderer, remove/open/generate-notes handlers, and every `innerHTML` in `app.js` and the templates.
+- `git log` since 2026-12-04; all 300 issues checked for duplicates before filing.
+- **Test run (Linux sandbox, so partial by design):** `pip install -r requirements.txt` fails on `pyaudiowpatch` (Windows-only). With the Windows-only packages left out, a stub `pyaudiowpatch` and `APPDATA`/`LOCALAPPDATA` pointed at temporary folders: 747 passed, 21 failed, 1 skipped, with `test_autostart`, `test_main` and `test_tray` not collected (`winreg`, `ctypes.windll`, no display). All 21 failures are Windows-only APIs (`os.startfile`, `subprocess.CREATE_NO_WINDOW`, `app.autostart`). `node --test`: 40/40 passed. `ruff check .`: clean.
 
 ---
 
