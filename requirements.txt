@@ -15,7 +15,7 @@ faster-whisper==1.2.1
 # Phase 4 — Note Generation
 anthropic==0.84.0
 openai==2.36.0
-mistralai==2.10.1
+mistralai==3.14.0
 keyring==25.7.0
 
 # Phase 5 — UI & Tray
